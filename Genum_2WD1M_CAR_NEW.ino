@@ -1,6 +1,6 @@
 // =====================================================================
-// Genum_4WD4M_CAR — multimode 4WD4M car firmware (ESP32 + L298N)
-// File: Genum_4WD4M_CAR.ino — entry point: boot, boot splash, watchdog,
+// Genum_2WD1M_CAR_NEW — multimode 2WD1M car firmware (ESP32 + L298N)
+// File: Genum_2WD1M_CAR_NEW.ino — entry point: boot, boot splash, watchdog,
 //       mode-switch wiring (BT ↔ SERVER)
 // Property of GENUM SOLUTIONS PVT. LTD.
 //
