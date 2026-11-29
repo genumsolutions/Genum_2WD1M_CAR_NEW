@@ -1,4 +1,4 @@
-Version 2.0.2
+Version 3.0.0
 
 # 2WD1M Car — Genum_2WD1M_CAR_NEW (v2 fleet reference design)
 
@@ -20,7 +20,7 @@ no donor tags** (fresh git history, owner ruling R-2). The donor repo remains un
 | Bluetooth SPP name | **`2WD1M Car`** (PIN 1234) — `Config.h` `BT_SPP_NAME` (U-110: the phone list, the OLED and the app must all show this exact mixed-case name; re-pair once after a rename) |
 | Wi-Fi AP SSID | **`2WD1MCar_WiFi`** (open) — `Config.h` `WIFI_AP_NAME` (1.3.5: the ONE own-hotspot name; donor `WirelessCar_Wifi` and older `4WDCar_Wifi` fully removed) |
 | AP subnet | **192.168.245.1/24** (NOT 192.168.4.x — phone-side subnet collision is a proven past bug; the .244 subnet belongs to the WIRELESS car so two cars can coexist) |
-| FW_NAME / FW_VERSION | `2WD1M Car` / `2.0.2` — `Config.h` |
+| FW_NAME / FW_VERSION | `2WD1M Car` / `3.0.0` — `Config.h` |
 
 ## 3. Modes (fleet 9-token registry + CAPS)
 
@@ -83,6 +83,18 @@ STATE) · `BluetoothComm` (SPP transport) · `WebServerComm` (AP/STA + HTTP/WS +
 gitignored, never committed; the sketch compiles without it).
 
 ## 8. Changelog
+
+- **3.0.0 (2026-11-29)** — version release. One build carrying every fix written since
+  2.0.2: U-142 (SPP liveness — the current-attachment report and the TX-progress proof),
+  U-143 (FACTORY;RESET restores the webpage setting; the boot OLED only names the saved
+  router when auto-join is ON) and U-144 (residue cleanup). Build measured with the local
+  `arduino-cli` (core 3.3.12, huge_app): **1,834,590 B (58%) flash / 79,428 B (24%) RAM**;
+  the CI pin is core 4.0.0, so that figure still needs a 4.0.0 run. **Not flashed yet**
+  (F-61) — and the version change means the first boot wipes the saved routers and
+  transport toggles and comes up AP-only; re-add the router on the bench (RUNSHEET Step 5).
+  The 2WD1M "Bluetooth pairs but never connects" root cause is still **open** (T2): it needs
+  the serial boot log, the `/status` `;WIFI=`/`;BT=` report and a `FACTORY;RESET` over serial
+  to rule out stale NVS from the donor board. Full notes: `TRACKS/CHANGELOG.md`.
 
 - **Unreleased (based on 1.3.19):** boot now honors the persisted Wi-Fi and
   Bluetooth switches before raising either radio. Bluetooth-only startup no

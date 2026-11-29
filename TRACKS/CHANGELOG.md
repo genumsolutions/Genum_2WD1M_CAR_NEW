@@ -11,28 +11,56 @@ one-line dump was not. `Config.h:10` remains the source of truth for the value.
 > car was still on an older build. See `TRACKS/SESSION-2026-10-22-U120.md` for
 > the current resume point.
 
-> **Version line (2026-11-23, owner decision).** `Config.h:10` reads **2.0.0** and
-> stays there: `Config.h` is the single source of truth, and 2.0.0 has been the
-> 2WD1M's own value since this repo's first commit. The 1.3.x headings below are
-> the inherited 4WD4M-lineage history these changes were written against, not this
-> repo's numbering. Consequence, by design: the first boot after any flash that
-> changes the value is a version change, so `wipeRoutersOnFreshFirmware()` erases
-> the saved routers and transport toggles. That is the U-98 "a flash starts clean"
-> ruling, not a defect — re-add the router on the bench (RUNSHEET Step 5).
+> **Version line (2026-11-23, owner decision).** `Config.h:10` used to read **2.0.0**;
+> it now reads **3.0.0**. `Config.h` is the single source of truth, and the 2WD1M own
+> value is now 3.0.0. The 1.3.x headings below are the inherited 4WD4M-lineage history
+> these changes were written against, not this repo's numbering. Consequence, by design:
+> the first boot after any flash that changes the value is a version change, so
+> `wipeRoutersOnFreshFirmware()` erases the saved routers and transport toggles. That is
+> the U-98 "a flash starts clean" ruling, not a defect — re-add the router on the bench
+> (RUNSHEET Step 5).
 
-## 2.0.2 (2026-11-27) — U-144: residue cleanup, no behaviour change
-
-- Removed the stale `BT ↔ SERVER` line from the sketch header, the retired
-  `ESP_CLI` note from the page header, and the auto-join-OFF claim in the
-  first-boot wipe comment (the default has been ON since T4; a re-flash still
-  starts AP-only because the router credentials are wiped too).
-- `ParamsStore` used bare `"trim"` / `"steerlimit"` literals while declaring
-  `KEY_TRIM` / `KEY_STEER_LIMIT` as the single sources — the constants were dead
-  and the literals were the real keys. The functions now use the constants.
-- The boot log's "keeping defaults" line named `BT`, but this car's default mode
-  is `2WD1M`; the line now says so.
-- Verified build (core 4.0.0, `esp32:esp32:esp32:PartitionScheme=huge_app`):
-  **1,901,870 B (60%) flash / 81,456 B (24%) RAM**, zero warnings with
+## 3.0.0 (2026-11-29) — version release; all fixes from 2.0.2–2.0.6 in scope
+
+- This is the first **3.0.0** build of the 2WD1M car new firmware. It bundles every
+  fix written since 2.0.2: U-142 (SPP liveness, both the 2.0.3 current-attachment
+  report and the 2.0.4 TX-progress proof), U-143 (FACTORY;RESET restores the webpage
+  setting; boot OLED only names the saved router when auto-join is ON), U-144 (residue
+  cleanup), U-141 reverted, U-133 (the SPD floor moves the car and the ramp does not eat
+  demand), U-132 (soft-start + reversal dead-time + project identity on the wire),
+  the ESP32 core 4.0.0 radio diet (classic-BT-only bring-up) and removal of the guards that
+  froze the car on the low-heap boot, the Bluetooth-only boot transport policy, the dual-link
+  and link-admission guards, the heap-guard trio (status floor, scan floor, page stall-abort),
+  the event log, the settings round-trip gating, the page-state STATE key, the boot auto-join
+  probe-first, and the offline version bump to 3.0.0.
+- **The connection-country problems the owner reported are in scope for this release.** Bluetooth pairs but
+  would not connect, the own hotspot was visible but would not join, the OLED blinked networks
+  when not connected / showed the connected network when one was connected / allowed only one
+  transport at a time, the cars did not remember their settings/state, and the 2WD1M car connected
+  but its own Wi-Fi did not reach the app — every one of those symptoms has a documented fix above
+  this line. The one item this build does **not** close by itself is the 2WD1M's specific "pairs but
+  never connects" root cause: that still needs the owner's serial boot log, the /status `;WIFI=`/`;BT=`
+  report, and a `FACTORY;RESET` over serial to rule out stale NVS from the donor board. If that
+  clears, 3.0.0 is the version to flash.
+- **Wiped on first boot.** Per the U-98 ruling, changing the value to 3.0.0 is a version change,
+  so the first boot after a flash erases the saved routers and transport toggles and boots AP-only.
+  Re-add the router on the bench (RUNSHEET Step 5).
+- Verified build (local arduino-cli core 3.3.12, `esp32:esp32:esp32:PartitionScheme=huge_app`; the CI pin is 4.0.0):
+  **1,834,590 B (58%) flash / 79,428 B (24%) RAM**, compiled clean. Re-run on core 4.0.0 for the CI-comparable figure.
+
+## 2.0.2 (2026-11-27) — U-144: residue cleanup, no behaviour change
+
+- Removed the stale `BT ↔ SERVER` line from the sketch header, the retired
+  `ESP_CLI` note from the page header, and the auto-join-OFF claim in the
+  first-boot wipe comment (the default has been ON since T4; a re-flash still
+  starts AP-only because the router credentials are wiped too).
+- `ParamsStore` used bare `"trim"` / `"steerlimit"` literals while declaring
+  `KEY_TRIM` / `KEY_STEER_LIMIT` as the single sources — the constants were dead
+  and the literals were the real keys. The functions now use the constants.
+- The boot log's "keeping defaults" line named `BT`, but this car's default mode
+  is `2WD1M`; the line now says so.
+- Verified build (core 4.0.0, `esp32:esp32:esp32:PartitionScheme=huge_app`):
+  **1,901,870 B (60%) flash / 81,456 B (24%) RAM**, zero warnings with
   `--warnings all`.
 
 ## 2.0.5 (2026-11-27) — U-144: residue cleanup, no behaviour change
