@@ -74,6 +74,15 @@ public:
   void run();
   void checkFailsafe();
   void resetFailsafe();
+  /** T3 (2026-11-26 device round): the true->false link edge. Drops the held
+   *  drive values to boot defaults and repaints the panel idle in the SAME
+   *  tick — the 1 s STATE broadcast cannot do it because the client that
+   *  would render it is gone. Called from checkFailsafe()'s edge detector. */
+  void onLinkLost();
+  /** T10: FACTORY;RESET erased `botcfg`; this puts the running session back to
+   *  the same defaults in RAM (mode, speed, trim, steer limit) and repaints.
+   *  Shares resetHeldDriveState() with onLinkLost() so the two cannot drift. */
+  void factoryResetState();
   void setComm(CommInterface* newComm);
   void setAuxComm(CommInterface* aux);
   void setExtraInfo(const char* info);
@@ -97,6 +106,7 @@ public:
   LinkInfo currentLink() const;
   void pushLinkInfo();
   void pushTransportToggles();   // U-107: the U-105 toggles drive the OLED rows
+  void pushExclusiveMode();      // U-107c: hide connection rows when one link active
   size_t getStatusText(char* buf, size_t bufLen) const;
   int getSpeed() const;
   Mode getMode() const;
@@ -160,10 +170,12 @@ public:
   bool isCurrentModeStub() const { return registryFor(currentMode_).isStub(); }
 
   /** Fleet availability map for clients, built from MODE_REGISTRY in device
-   *  order — e.g. "4WD4M:LIVE;PATH:CS;…;2WD1M:CS". Sent on STATE lines as
+   *  order — for THIS project: "4WD4M:CS;PATH:CS;…;2WD1M:LIVE" (2WD1M is the
+   *  live mode; 4WD4M is the retained CS alias). Sent on STATE lines as
    *  CAPS;... and in WS JSON "caps".
    *  The example previously shown here read "4WD4M:LIVE;ESP_SER:LIVE;…", which
-   *  this car cannot emit: ESP_SER was removed from the registry in U-79.
+   *  this car cannot emit: ESP_SER was removed from the registry in U-79 and
+   *  4WD4M is not the live mode here.
    *  TRACKS/GUIDE.md documents the corrected CAPS line. */
 void buildCapsMap(char* buf, size_t bufLen) const;
 
@@ -184,6 +196,10 @@ void buildCapsMap(char* buf, size_t bufLen) const;
 private:
   const char* modeToString(Mode m) const;
   bool isConnectedNow() const;
+  /** The ONE definition of "back to boot defaults" for held DRIVE state —
+   *  shared by the link-loss edge and the factory wipe (T3/T10). Persisted
+   *  calibration (trim) is deliberately not part of it. */
+  void resetHeldDriveState();
 
   MotorControl* motor_;
   SteeringServo steeringServo_;  // R-20 real steering servo (D27)
@@ -203,6 +219,8 @@ private:
   // are updated only when they actually change (and repainted at once).
   bool lastWifiOn_ = true;
   bool lastBtOn_ = true;
+  // U-107c: last pushed exclusive mode, so pushExclusiveMode() only repaints on change.
+  bool lastExclusiveMode_ = false;
   // 96: the STA row is "pct,rssi,ip,<ssid>" (~59 bytes) and the AP row
   // "AP:<name>,<ip>" - at most ~54 bytes (32-char AP name + 15-char IP).
   // — v1.2.4 shows the car's CURRENT IP (not the broadcast), so no |BC= payload

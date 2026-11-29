@@ -1,4 +1,4 @@
-# GUIDE — Genum_4WD4M_CAR (how this repo fits the fleet)
+# GUIDE — Genum_2WD1M_CAR_NEW (how this repo fits the fleet)
 
 ## Role
 **Newest fleet reference design (v2 architecture).** Everything the fleet becomes later is
@@ -10,6 +10,9 @@ live drive mode (4WD4M) over BOTH Bluetooth and Wi-Fi, unique on-air identity.
   (tracked files only — no donor history, no tags, no `secrets.h`, no `build/`).
 - The donor repo is FROZEN for this work: no changes until the Phase-4 fleet port (and even
   then, one car at a time, owner-driven).
+- **Predecessor retired 2026-11-20:** `Genum_2WD1M_CAR` (FW ≤ 1.0.11) is history only. It is
+  frozen at `cac54f6` and tracks `origin/main`; the live 2WD1M car runs THIS sketch. Do not
+  patch or flash the old repo — anything fixed there is fixed twice otherwise.
 
 ## Compatibility contract (old cars ↔ new car)
 - The app talks to BOTH generations, and keys off CAPS, never off car identity, for behaviour
@@ -27,7 +30,7 @@ live drive mode (4WD4M) over BOTH Bluetooth and Wi-Fi, unique on-air identity.
 - This car accepts drive over Wi-Fi directly in `4WD4M`; there is no website-server mode to
   select.
 - On-air names are per-car unique: `WIRELESS CAR`/`WirelessCar_Wifi` (donor) vs
-  `4WD4M Car`/`4WD4MCar_WiFi` (this car — U-110: the BT name now matches the
+  `2WD1M Car`/`2WD1MCar_WiFi` (this car — U-110: the BT name now matches the
   project identity; 1.3.5 pinned the ONE own-hotspot name, and the earlier
   `4WDCar_Wifi` is gone). AP subnets differ (.244 vs .245) so two cars coexist.
 - The command protocol grammar is IDENTICAL across generations — never forked.
