@@ -1,5 +1,5 @@
 // =====================================================================
-// Genum_4WD4M_CAR — multimode 4WD4M car firmware (ESP32 + L298N)
+// Genum_2WD1M_CAR_NEW — multimode 2WD1M car firmware (ESP32 + L298N + servo)
 // File: BluetoothComm.cpp — Bluetooth SPP transport: begin/restart (T-7b),
 //       tolerant read, write/send, connected
 // Property of GENUM SOLUTIONS PVT. LTD.
@@ -7,10 +7,14 @@
 #include "BluetoothComm.h"
 #include "Config.h"
 #include "CrashLog.h"   // U-106: crash-TIME breadcrumbs on the BT hot paths
+#if ESP_ARDUINO_VERSION_MAJOR >= 4
+#include "esp32-hal-bt.h"  // btStarted()/btStartMode(): the core-4.x classic-only diet
+#endif
+
 
 bool BluetoothComm::begin() {
   // Advertised name comes from BT_SPP_NAME (Config.h, ONE source) — since
-  // U-110 it is "4WD4M Car", matching the OLED frame and the app. Keep in sync
+  // U-110 it is "2WD1M Car", matching the OLED frame and the app. Keep in sync
   // with CATALOG.md.
   // U-79: idempotent — the transport power policy stops/starts this at will.
   TRANSPORT_POWER_ENTER_CRITICAL();
@@ -44,7 +48,12 @@ bool BluetoothComm::begin() {
   // LEGACY pairing still gets the documented PIN instead of an empty one. It is
   // inert while SSP negotiates.
   SerialBT.enableSSP(false, false);
+#if ESP_ARDUINO_VERSION_MAJOR >= 4
+  // Core 4.x dropped setPin()'s length argument; it measures the string itself.
+  SerialBT.setPin("1234");
+#else
   SerialBT.setPin("1234", 4);
+#endif
 
   // P4 (issue 6) — the heap diet, step 1: bring the radio up CLASSIC-BT ONLY.
   //
@@ -59,13 +68,47 @@ bool BluetoothComm::begin() {
   // collapse issue 6 describes; the E1 waterfall below still reports whatever BT
   // cost remains, so the diet stays measured rather than assumed.
   //
+  // REVISION (core 4.0.0, 2026-11-20): the paragraph above is the 3.x story,
+  // where begin()'s third argument WAS the diet. 4.x removed that argument (see
+  // the guarded call below); the same ESP_BT_MODE_CLASSIC_BT state is reached by
+  // starting the controller classic-only before the host adopts it.
+  //
   // SerialBT.begin() can take time - do it outside critical section
   crashRtcMark("bt-begin");
+#if ESP_ARDUINO_VERSION_MAJOR >= 4
+  // Core 4.x — the classic-only diet, second form, and the one the field needs.
+  //
+  // 4.x REWROTE BluetoothSerial: begin() no longer takes `disableBLE` and always
+  // starts the controller in the BUILD-TIME mode. This prebuilt core is
+  // CONFIG_BTDM_CONTROLLER_MODE_BTDM, so BLE controller + host memory this
+  // SPP-only car never uses is allocated again and cannot be narrowed from
+  // begin(). Starting the controller classic-only FIRST — the same
+  // btStartMode(ESP_BT_MODE_CLASSIC_BT) that 3.x's begin(name, false, true)
+  // ended up calling — releases the BLE half BEFORE esp_bt_controller_init(),
+  // and btBluedroidHostAcquire() then adopts that already-running controller.
+  //
+  // This is not cosmetic: without it BT bring-up costs ~36 kB more, free heap
+  // lands in the 13-18 kB zone the rest of this firmware treats as critical,
+  // and the car looks connected while loop() and the WS pump do nothing.
+  if (!btStarted() && !btStartMode(BT_MODE_CLASSIC_BT)) {
+    Serial.println("[BT] WARN: classic-only start refused - continuing in the "
+                   "core's BTDM mode (heap will be short)");
+  }
+  BTStatus status = SerialBT.begin(BT_SPP_NAME, false);
+  bool success = static_cast<bool>(status);
+#else
   bool success = SerialBT.begin(BT_SPP_NAME, false, true);
+#endif
   
   TRANSPORT_POWER_ENTER_CRITICAL();
   started_ = success;
-  if (started_) lastActivityMs = millis();
+  if (started_) {
+    lastActivityMs = millis();
+    // U-142: a fresh start is not a fresh attachment — the timeout only arms
+    // after the first successful write of the NEXT client (see sppWedged()).
+    lastTxOkMs_ = millis();
+    txSinceAttach_ = false;
+  }
   TRANSPORT_POWER_EXIT_CRITICAL();
 
   // P4/E1 (heap waterfall 2/6): the heap with the classic-BT controller/host
@@ -74,6 +117,18 @@ bool BluetoothComm::begin() {
   // in the waterfall, so it is logged on the FIRST bring-up only (begin() is
   // idempotent).
   if (started_) heapWaterfall(HEAPW_STAGE_BT);
+
+  // U-128 diagnostic: name the controller mode this boot actually produced and
+  // whether the BLE memory really went away. "The heap is short" and "the diet
+  // never took effect" are different faults with the same symptom, and only the
+  // radio can say which one a given car has. One line, first bring-up only.
+#if ESP_ARDUINO_VERSION_MAJOR >= 4
+  if (started_) {
+    Serial.printf("[BT] controller mode=%s ble-mem-released=%d\n",
+                  btGetMode() == BT_MODE_CLASSIC_BT ? "Classic BT" : "BTDM",
+                  btMemReleased(BT_MODE_BLE) ? 1 : 0);
+  }
+#endif
 
   return started_;
 }
@@ -96,7 +151,7 @@ void BluetoothComm::stop() {
   // SerialBT.end() can take time - do it outside critical section
   SerialBT.end();
   
-  Serial.println("[BT] stopped (transport disabled)");
+  Serial.println("[BT] stopped");
 }
 
 // T-7b recovery for a WEDGED BT stack (used only by the prolonged-disconnect
@@ -149,6 +204,10 @@ bool BluetoothComm::restart() {
     return false;
   }
   lastActivityMs = millis();
+  // U-142: re-init clears the wedge verdict so the next client is measured
+  // from scratch instead of inheriting the stalled session's timestamp.
+  lastTxOkMs_ = millis();
+  txSinceAttach_ = false;
   return true;
 }
 
@@ -181,7 +240,14 @@ int BluetoothComm::peek() {
 size_t BluetoothComm::write(const char* buf, size_t len) {
   crashRtcMark("bt-write");
   size_t n = SerialBT.write((const uint8_t*)buf, len);
-  if (n > 0) lastActivityMs = millis();
+  if (n > 0) {
+    lastActivityMs = millis();
+    // U-142: the liveness proof. BluetoothSerial::write() returns 0 when the
+    // SPP channel is really closed even while hasClient() still says attached,
+    // so a byte count here is the only reliable "the link still works" fact.
+    lastTxOkMs_ = millis();
+    txSinceAttach_ = true;
+  }
   return n;
 }
 
@@ -195,7 +261,48 @@ void BluetoothComm::flush() {
 }
 
 bool BluetoothComm::connected() {
-  return started_ && SerialBT.hasClient();
+  // Liveness is the CURRENT attachment, never a memory of one.
+  //
+  // U-142 (owner bench 2026-11-27: "bluetooth pairs but doesn't connect, the
+  // wi-fi shows the network but doesn't connect"): this briefly latched a
+  // `clientConnectedSinceBoot_` flag, so once a single SPP client had EVER
+  // attached, connected() answered true for the rest of the uptime. Every
+  // consumer treats this as live liveness, so the latch did real damage:
+  //   - arbitrateLinkOwnership() saw `btLive` forever, called suspendAP() and
+  //     left the own hotspot PARKED, so the phone saw the beacon but could not
+  //     finish a join;
+  //   - setOtherLinkParked(true) kept LINKCAP at 0, so the app refused every
+  //     reconnect until a power cycle (the S-04/S-08 reports returning);
+  //   - maybeCheckSupplyAndBTWatchdog() could never see a real drop, so the
+  //     BT hard-restart recovery was dead code.
+  // ESP32 shares one 2.4 GHz radio between Wi-Fi and BT, so a parked AP plus a
+  // never-reconnecting SPP link is exactly "both signals visible, neither
+  // connects". Report the socket, not the history.
+  //
+  // U-142 (4WD4M parity, 2.0.4): the CURRENT attachment is still not enough on
+  // its own — hasClient() can stay latched after the phone is gone, which is the
+  // wedge the U-141 latch was trying (and failing) to paper over. The liveness
+  // proof is TX PROGRESS: ModeManager broadcasts STATE every STATE_INTERVAL_MS
+  // (1.5 s) and BluetoothSerial::write() returns 0 when the SPP channel is
+  // really closed even while hasClient() still says attached. A socket that has
+  // accepted nothing for BT_SPP_TX_STALL_MS is reported DOWN, which releases
+  // the AP park after LINK_OWNER_HOLD_MS and hands the false edge to the
+  // BT_HARD_RESTART_MS watchdog — recovery without a power cycle.
+  if (!started_ || !SerialBT.hasClient()) {
+    txSinceAttach_ = false;  // the next attachment starts a fresh measurement
+    return false;
+  }
+  return !sppWedged();
+}
+
+// U-142: has the attached socket stopped accepting bytes?
+//
+// Only meaningful once this attachment has actually written something, so a
+// brand-new client is never measured against a stale timestamp. `millis()`
+// subtraction is unsigned, so the rollover at ~49 days is handled by the wrap.
+bool BluetoothComm::sppWedged() const {
+  return txSinceAttach_ &&
+         (static_cast<unsigned long>(millis() - lastTxOkMs_) > BT_SPP_TX_STALL_MS);
 }
 
 // All command parsing lives in ModeManager::handleCommand() (T-1 single

@@ -1,9 +1,8 @@
 // =====================================================================
-// Genum_4WD4M_CAR — multimode 4WD4M car firmware (ESP32 + L298N)
-// File: Genum_4WD4M_CAR.ino — entry point: boot, boot splash, watchdog,
-//       mode-switch wiring (BT ↔ SERVER)
+// Genum_2WD1M_CAR_NEW — multimode 2WD1M car firmware (ESP32 + L298N + servo)
+// File: Genum_2WD1M_CAR_NEW.ino — entry point: boot, boot splash, watchdog,
+//       drive-mode wiring + transport enforcement (always-on web + SPP)
 // Property of GENUM SOLUTIONS PVT. LTD.
-//
 // =====================================================================
 #include <Arduino.h>
 #include "Config.h"
@@ -41,7 +40,6 @@ static unsigned long btLastConnectedOkMs = 0;
 // and switching the car to the home router is EXACTLY that state (the phone
 // leaves BT to follow the car onto the router). So after BT_HARD_RESTART_MS
 // the watchdog tore the stack down, and the old escalation rebooted the car.
-//
 // The discriminator is not time, it is TRANSITION: only a link that was
 // CONNECTED and then dropped can be a fault. A stack that has never had a
 // client since boot is simply unused. Armed on the first real connection and
@@ -97,10 +95,8 @@ void setup() {
   delay(50);
 
   // U-95 / F-79: say WHY the car is booting, and REMEMBER it.
-  //
   // This block used to be a switch that printed a reset reason to the serial
   // line and nothing else. Two separate failures were sitting in it:
-  //
   //  1. The serial line is unreadable in the field. The owner reported "the car
   //     resets again and again" and no cause could be attached, because the
   //     cause was printed at the exact moment of the reset on a wire nobody was
@@ -113,7 +109,6 @@ void setup() {
   //     So ESP_RST_TASK_WDT could never be printed, and the one line that would
   //     have identified a hung loop() always read "crash" instead. That is how a
   //     watchdog starvation turned into a week of "why does it reset".
-  //
   // crashLogBegin() fixes both: the reason is mapped in ONE place (two
   // independent mappers of the same enum is exactly the shape that lets one of
   // them go stale - F-82), the record is persisted, and it counts boots, so a
@@ -149,7 +144,6 @@ void setup() {
   // WebSockets library's untunable 5 s read / 5-8 s write fit strictly under
   // it now, each fed immediately before it runs); normal loop work can never
   // starve an idle task.
-  //
   // U-95/F-79: .trigger_panic = false. This is the fix for the unreachable
   // label described above. With panic escalation on, a starved loop() is
   // reported as ESP_RST_PANIC and is indistinguishable from a real crash, so
@@ -176,9 +170,7 @@ void setup() {
 
   // U-96 (CORRECTED): brownout threshold — there is nothing to set here, and
   // the earlier attempt to set it was doubly wrong.
-  //
   // The two mistakes this replaces, both of which cost a broken build:
-  //
   //  1. THE REGISTER IS NOT REACHABLE. It used to be written directly as
   //     RTC_CNTL_BROWN_OUT_DET_LVL_SEL_REG. On core 3.3.x there is no such
   //     symbol anywhere — grepping all of esp32-libs finds no DET_LVL register
@@ -188,21 +180,18 @@ void setup() {
   //     core. The first fix swapped the old name for CONFIG_BROWNOUT_
   //     DET_LVL_SEL_REG, which is simply the Kconfig symbol misread as a
   //     register — it is not one, and it does not exist either.
-  //
   //  2. THE INTENT WAS BACKWARDS. The old comment claimed "0 = 2.69V,
   //     1 = 2.42V (default 1)" and wrote 0 to "raise" it. IDF's actual table
   //     runs the other way: SEL_0 is the LOWEST of the eight levels (~2.43V)
   //     and SEL_7 the highest (~2.80V). Writing 0 would have LOWERED the
   //     threshold. So the change was not merely impossible, it was aimed the
   //     wrong way round.
-  //
   // The good news is that the mitigation is already in effect: the prebuilt
   // core ships CONFIG_ESP_BROWNOUT_DET_LVL_SEL_0 — i.e. level 0, the LOWEST
   // and therefore most tolerant setting available. The brief WiFi AP+STA init
   // spike does not fake a brownout on this build. The compile-time guard below
   // pins that fact so a future core bump that changes the default fails the
   // BUILD rather than silently reintroducing spurious resets.
-  //
   // This is still mitigation, not a cure. If the supply cannot sustain 3.3V
   // under load the car WILL brownout — that is hardware, and the owner has to
   // fix the power source. See FAILSAFE.md.
@@ -238,15 +227,16 @@ void setup() {
   // rejoins the user's router, not the default.
   webServerComm.loadStoredWifi();
   // T-13: restore the last mode + speed from NVS (validated + clamped in
-  // applyBootState). v2: mode is a DRIVE concept only (4WD4M is the single
-  // live mode); the web layer below is started unconditionally BEFORE this
+  // applyBootState). v2: mode is a DRIVE concept only (2WD1M is the single
+  // live mode here; 4WD4M survives as a CS alias); the web layer below is
+  // started unconditionally BEFORE this
   // so the car is always reachable. The donor's restored-SERVER special case
   // is gone — no mode implies a transport anymore.
   // v1.4.0 provisioning: WIFICFG lines (app → BT) are intercepted before any
   // other command path, in every mode. Replies ride STATE as REPLY=….
   // T-48 (round-5): ROUTERS;… registry commands ride the SAME hook (single
   // system-command entry point — FAILSAFE W-14/F-21).
-  // v2: WIFICFG NO LONGER SWITCHES MODE — the car stays in 4WD4M; the web
+  // v2: WIFICFG NO LONGER SWITCHES MODE — the car stays in 2WD1M; the web
   // layer rejoins the new network while every transport stays live.
   modeManager.setSystemCommandHook([](const char* cmd) -> bool {
     const bool isRouterCmd = webServerComm.handleRouterCommand(cmd);
@@ -260,6 +250,15 @@ void setup() {
     // REPLY=… (bounded ≤191 bytes, three events per GET window).
     const bool isLogCmd = webServerComm.handleLogCommand(cmd);
     if (!isRouterCmd && !isWifiCmd && !isFactoryCmd && !isLogCmd) return false;
+    // T10/T3 (2026-11-26 device round): a successful FACTORY;RESET has wiped
+    // NVS. The running session's RAM copies (mode, speed, trim, steer limit)
+    // and the OLED must land on the same defaults in THIS tick, or the panel
+    // keeps the pre-reset state and the app's next sync reads it straight back.
+    // Keyed on the reply, so a FACTORY? query or a syntax error can never
+    // trigger a wipe's side effects.
+    if (isFactoryCmd && webServerComm.lastWifiReply() == "FACTORY;CLEARED") {
+      modeManager.factoryResetState();
+    }
     if (webServerComm.lastWifiReply().length() > 0) {
       modeManager.queueReply(webServerComm.lastWifiReply().c_str());
       // T-35/T-63: fan the reply out over EVERY connected transport (STATE
@@ -391,7 +390,131 @@ static bool ensureBtAdvertising() {
   return btComm.begin();
 }
 
+// U-129 (owner 2026-11-21): EXCLUSIVE LINK OWNERSHIP.
+// The owner's rule, verbatim: *"at first boot show both network open for the
+// connection and when one gets connected turn off the other method… and both
+// open up once the car is disconnected"*. So the two transports are OFFERED
+// together but SERVED one at a time, and the model treats them as two methods
+// rather than one radio:
+//   offer state   both up, nobody connected   (heap ~21.7 kB — the window the
+//                 measured both-links floor describes, now only transient)
+//   Wi-Fi owner   a station joined the own AP, or a WS client is driving the
+//                 car — Bluetooth is stopped  (heap ~123 kB)
+//   BT owner      an SPP client is attached — the own AP is parked
+//                 (heap ~81 kB)
+// Tie-break, deliberately and only one way: if BOTH are live in the same pass,
+// Wi-Fi keeps the link. It is the cheaper survivor (123 kB vs 81 kB left), it is
+// the link with a UI that can explain itself (the page), and it is the one whose
+// teardown is free (BluetoothSerial::end() does not touch the Wi-Fi driver).
+// Parking is NOT the owner's transport OFF: no setting is persisted, `webUp`
+// stays true, and the park ends by itself `LINK_OWNER_HOLD_MS` after the last
+// client goes away. The hold exists because a phone drops its link for a second
+// all the time (screen off, Wi-Fi roaming) and each drop must not churn the
+// other radio. While anything is live the hold never starts, so a busy session
+// cannot flap.
+static bool btParked = false;    // Bluetooth stopped because Wi-Fi owns the link
+static bool wifiParked = false;  // own AP parked because Bluetooth owns the link
+static unsigned long linkIdleSinceMs = 0;
+
+static void arbitrateLinkOwnership() {
+  // Only meaningful while BOTH methods are enabled. One method on is the owner's
+  // own choice and the transport-enforcement chain below already holds it up.
+  if (!(webServerComm.wifiEnabled() && webServerComm.btEnabled())) {
+    if (btParked || wifiParked) {
+      btParked = false;
+      wifiParked = false;
+      webServerComm.setOtherLinkParked(false);
+      linkIdleSinceMs = 0;
+    }
+    return;
+  }
+
+  // Liveness is a DRIVER/STACK FACT, never a belief: a live WS client or an
+  // attached SPP client.
+  //
+  // S-04 (owner bench report 2026-11-23): a station that is merely ASSOCIATED to
+  // the own AP is no longer counted as a live Wi-Fi link. Android keeps the
+  // Wi-Fi association after the app is closed, so `apStationCount() > 0` stayed
+  // true with nobody driving, which held the U-129 park open against Bluetooth
+  // forever: BT was stopped, `setOtherLinkParked(true)` kept LINKCAP at 0, and
+  // the app then refused every reconnect until the car was power-cycled -
+  // exactly the "car busy, works after a power cycle" report, and the same
+  // reason Bluetooth would not come back on this car (S-08). The car's own page
+  // talks over the port-81 WebSocket, so `hasWsClients()` is the true "a page is
+  // open" signal and the station count adds only false positives.
+  const bool wifiLive = webServerComm.hasWsClients();
+  const bool btLive = btUp && btComm.connected();
+  const unsigned long now = millis();
+
+  if (wifiLive || btLive) linkIdleSinceMs = 0;
+
+  if (wifiLive) {
+    if (btUp) {
+      btComm.stop();
+      btUp = false;
+    }
+    if (!btParked || wifiParked) {
+      btParked = true;
+      if (wifiParked) {
+        // The station path came back while BT owned the link (the owner joined a
+        // router, or the app reached the car over one): Wi-Fi takes over.
+        webServerComm.resumeAP();
+        wifiParked = false;
+      }
+      webServerComm.setOtherLinkParked(true);
+      Serial.printf("[LINK] Wi-Fi owns the link - Bluetooth parked until disconnect "
+                    "(free=%u)\n",
+                    static_cast<unsigned>(ESP.getFreeHeap()));
+    }
+    return;
+  }
+
+  if (btLive) {
+    if (!wifiParked) {
+      webServerComm.suspendAP();
+      wifiParked = true;
+      btParked = false;
+      webServerComm.setOtherLinkParked(true);
+      Serial.printf("[LINK] Bluetooth owns the link - own AP parked until "
+                    "disconnect (free=%u)\n",
+                    static_cast<unsigned>(ESP.getFreeHeap()));
+    }
+    return;
+  }
+
+  // Nothing is live. Both methods are already offered unless one is parked; a
+  // parked one re-opens only after the hold, so a one-second drop does not churn
+  // the sibling radio.
+  if (!btParked && !wifiParked) return;
+  if (linkIdleSinceMs == 0) {
+    linkIdleSinceMs = now;
+    return;
+  }
+  if (now - linkIdleSinceMs < LINK_OWNER_HOLD_MS) return;
+  if (wifiParked) {
+    webServerComm.resumeAP();
+    wifiParked = false;
+  }
+  if (btParked) {
+    // Cleared, not raised here: the transport-enforcement chain below owns every
+    // BT raise (it applies the idempotent ensureBtAdvertising() retry), and two
+    // owners of the same radio start is how a raise loop gets written.
+    btParked = false;
+  }
+  webServerComm.setOtherLinkParked(false);
+  linkIdleSinceMs = 0;
+  Serial.printf("[LINK] no live client - both methods open again (free=%u)\n",
+                static_cast<unsigned>(ESP.getFreeHeap()));
+}
+
 void loop() {
+  // The loop NEVER bails out on low heap. An earlier "aggressive heap guard"
+  // returned here below 16 kB - a threshold above the 13-18 kB this car actually
+  // runs at with both radios up - so the beacons stayed on while nothing consumed
+  // the command path or pumped the sockets: the owner's "connects, then freezes".
+  // The heap floors that remain live INSIDE the operations that allocate
+  // (broadcast deferral, scan refusal, join retry), where refusing is honest and
+  // reversible. Driving and the command path always run.
   // F-24: feed the loopTask watchdog every iteration.
   esp_task_wdt_reset();
   // U-106: refresh the flash-free crash breadcrumb (free-heap low-water + millis)
@@ -437,6 +560,19 @@ void loop() {
   bool wifiEn = webServerComm.wifiEnabled();
   bool btEn = webServerComm.btEnabled();
   if (!wifiEn && !btEn) wifiEn = true;  // clamp: never both off
+  // U-129: a park belongs to the both-methods posture. The moment the owner
+  // turns one method off, no arbitration can own the link any more and the
+  // parked sibling is that method's business again — the chains below raise it.
+  if (!(wifiEn && btEn) && (btParked || wifiParked)) {
+    btParked = false;
+    wifiParked = false;
+    webServerComm.setOtherLinkParked(false);
+    linkIdleSinceMs = 0;
+  }
+
+  // U-129: decide who OWNS the link before the enforcement chain, so a parked
+  // sibling is not immediately "started because it is down" by it.
+  arbitrateLinkOwnership();
 
   if (wifiEn && btEn) {
     // Both enabled: start whatever is down, idempotently. The own hotspot is
@@ -450,8 +586,8 @@ void loop() {
     bool shouldStartBt = false, shouldStartWeb = false;
     {
       TRANSPORT_POWER_ENTER_CRITICAL();
-      shouldStartBt = !btUp;
-      shouldStartWeb = !webUp;
+      shouldStartBt = !btUp && !btParked;
+      shouldStartWeb = !webUp && !wifiParked;
       if (shouldStartWeb) webUp = true;
       TRANSPORT_POWER_EXIT_CRITICAL();
     }

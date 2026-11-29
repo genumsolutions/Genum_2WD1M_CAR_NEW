@@ -20,8 +20,34 @@
 // which made Config.h unreadable and ungreppable. Nothing is lost: the history
 // was extracted verbatim, including two entries that were already truncated
 // mid-sentence in the original.
-#define FW_VERSION "2.0.0"  // see TRACKS/CHANGELOG.md
+// U-133 (2026-11-24): 2.0.1 -> 2.0.2. Owner asked for a version upgrade with
+// every build so a flash is identifiable from the app and /status. Note the U-98
+// ruling: the FIRST boot after this flash is a version change, so
+// wipeRoutersOnFreshFirmware() clears the saved routers and transport toggles by
+// design — re-add the router on the bench (RUNSHEET Step 5).
+// U-142 (2026-11-27): 2.0.2 -> 2.0.3. Owner asked for a version upgrade with
+// every build so a flash is identifiable from the app and /status. Note the U-98
+// ruling: the FIRST boot after this flash is a version change, so
+// wipeRoutersOnFreshFirmware() clears the saved routers and transport toggles by
+// design — re-add the router on the bench (RUNSHEET Step 5). That wipe is also
+// what makes this build recoverable over the air: the car boots AP-only instead
+// of re-running the stored-router join that was parking the hotspot.
+// U-142 (2026-11-27): 2.0.3 -> 2.0.4. Owner asked for a version upgrade with
+// every build so a flash is identifiable from the app and /status.
+// U-143 (2026-11-27): 2.0.4 -> 2.0.5. Reset now returns the webpage setting to
+// its default, and the boot OLED no longer names a saved router when the
+// remembered-router switch is OFF.
+// U-144 (2026-11-27): 2.0.5 -> 2.0.6. Residue cleanup only (stale header/comment
+// text, dead NVS key constants, a duplicated include); no behaviour change.
+#define FW_VERSION "2.0.6"  // see TRACKS/CHANGELOG.md
 #define FW_VENDOR  "GENUM SOLUTIONS PVT. LTD."
+// U-132 (2026-11-23): the canonical project id on the wire. The app groups
+// devices by this id, never by a name: `FW_NAME`/`BT_SPP_NAME` are free text and
+// have already been renamed once per fleet, while this value is the key that
+// survives a rename. Transport mirrors: /status `"project"` and STATE
+// `;PROJ=` — both already parsed by the app (`carProtocol.ts`). Lowercase, no
+// spaces; the app normalises to alphanumerics ("2wd1mcar" -> "2wd1m").
+#define FW_PROJECT "2wd1mcar"
 
 // ---- T66 (round-9) · U-114: the telemetry-parameter config surface ----
 // The car firmware and the TSH gate BOTH read this one line. Every scalar
@@ -53,19 +79,19 @@
 // BluetoothComm::begin() passes it to SerialBT.begin(); the OLED's Bluetooth
 // frame shows it (the "real BT name", not a second hard-coded literal that can
 // drift from what the radio actually advertises). Keep in sync with CATALOG.md.
-// U-110 (owner 2026-10-14): renamed "4WD CAR" -> the project identity
-// "4WD4M Car", so the phone's pairing list, this OLED frame and the app's
-// Bluetooth picker name the car the same thing (the owner could not match the
-// "4WD CAR" the radio advertised to the "4WD4M Car" the app/OLED showed). The
-// first boot after this change needs a fresh pairing: the phone keeps the old
-// bond against the previous name.
+// U-110 (owner 2026-10-14) fixed the "it appears but the name does not match"
+// confusion: the phone's pairing list, this OLED frame and the app's Bluetooth
+// picker must all name the car the same thing. This project's name is the
+// mixed-case project identity "2WD1M Car" (NOT upper-cased), and the app's
+// device registry carries the identical string. The first boot after a rename
+// needs a fresh pairing: the phone keeps the old bond against the previous name.
 #define BT_SPP_NAME "2WD1M Car"
 
 // U-79: Transport power arbitration mutex - declared extern so it can be
 // shared between .ino and transport classes (WebServerComm, BluetoothComm)
 // for atomic state transitions during stop/begin/restart operations.
 // Uses ESP32 Arduino's portMUX (via Arduino.h) for critical sections.
-// The actual definition is in Genum_4WD4M_CAR.ino to avoid multiple definitions.
+// The actual definition is in Genum_2WD1M_CAR_NEW.ino to avoid multiple definitions.
 extern portMUX_TYPE transportPowerMux;
 
 // U-79: Critical section macros for transport power arbitration.
@@ -113,14 +139,54 @@ constexpr OledSize OLED_SIZE = OledSize::OLED_1_3;
 constexpr SwitchType SWITCH_TYPE = SwitchType::MOMENTARY;
 
 // ===== PWM / timeouts =====
+// 8-bit PWM for the motor driver (LEDC high-speed timer 0). The driver speaks to
+// the IDF LEDC API (driver/ledc.h) directly, which exists on both core 3.x and
+// 4.x - the Arduino ledcSetup()/ledcWrite() wrappers are not used anywhere.
 constexpr uint32_t PWM_FREQ = 20000u;
 constexpr uint8_t PWM_RESOLUTION = 8u;
+
+// ---- U-132: motor soft-start and reversal dead-time ----
+// An L298N takes the full battery rail through a stalled motor when the
+// direction pins and the full PWM duty land in the same instruction. That
+// current step is what the brownout reports came from, so drive() now ramps the
+// duty up over MOTOR_SOFTSTART_MS and, on a direction change, drops to zero and
+// waits MOTOR_REVERSAL_DEADTIME_MS before the opposite pair is energised. Both
+// are ticked from L298NControl::update() — ModeManager::run() calls it every
+// pass — never by delay(), so the command path and the watchdog stay
+// responsive. STOP never ramps: a stop that eases off is a runaway.
+constexpr uint32_t MOTOR_SOFTSTART_MS = 250u;
+constexpr uint32_t MOTOR_REVERSAL_DEADTIME_MS = 60u;
+
+// ---- U-133: the SPD floor must move the car ----
+// MIN_SPEED used to map to duty 0 (the mapping subtracted the floor from both
+// ends), so the app's slowest speed was a stop and its default was ~45% of the
+// rail. The floor now delivers this percentage of full duty and the rest of the
+// range climbs linearly to 100% (L298NControl::mapSpeedToDuty). 25% is above the
+// free-running threshold of the geared motors on 6-12 V and still well under the
+// stall current the soft-start exists to limit.
+constexpr uint32_t MOTOR_MIN_DUTY_PERCENT = 25u;
+// This car's servo owns LEDC timer 1 / channel 2 at 16-bit (SteeringServo.cpp).
 constexpr uint32_t FAILSAFE_TIMEOUT_MS = 2000u;
 
 // ===== P1b/T-7b · BT hard-restart watchdog (2WD1M car parity) =====
 // The BT stack is re-initialized (BluetoothComm::restart(), throttled to once
 // per 60 s) after the link has been disconnected longer than this.
 constexpr unsigned long BT_HARD_RESTART_MS = 120000u;
+
+// ===== U-142 · SPP liveness timeout (4WD4M parity) =====
+// "Current attachment" is not enough on its own: hasClient() can stay latched
+// after the phone is gone, so connected() never goes false, the own hotspot
+// stays parked and the hard-restart watchdog above can never fire (it needs the
+// false edge).
+//
+// The liveness proof is TX PROGRESS, not hasClient(): ModeManager broadcasts
+// STATE every STATE_INTERVAL_MS (1.5 s), and BluetoothSerial::write() returns 0
+// when the SPP channel is really closed even though hasClient() still says it
+// is attached. So a genuinely attached-but-wedged link is one that has accepted
+// ZERO bytes for this whole window — 20 consecutive missed STATE frames. A
+// healthy idle car keeps writing STATE on that tick, so this can never fire on
+// an idle-but-live link.
+constexpr unsigned long BT_SPP_TX_STALL_MS = 30000u;
 
 // ===== P1b/T-7c · power/heap guards (2WD1M car parity) =====
 // Never drive with less free heap than this (emergency motor stop).
@@ -205,12 +271,12 @@ constexpr unsigned long SWITCH_DEBOUNCE_MS = 50u;
 // suffix is gone per owner (name is fixed, no MAC). T-66 (round-9): in ESP_SER
 // this network is the DEFAULT + protected (it leads every saved-router list
 // and can never be deleted/added/saved).
-// U-105 (1.3.5, owner 2026-10-13): ONE own-AP identity. The old fleet carried
-// both the donor's `WirelessCar_Wifi` and the earlier `4WDCar_Wifi`, which
-// duplicated/confused the "car's own hotspot" row everywhere. The owner ruled:
-// *"remove discrepancies and keep fallback default 4WD4MCar_WiFi only and
-// remove that genum car and donor things completely."* This is the ONLY name
-// in the system now (the app registry holds exactly this too).
+// U-105 (1.3.5, owner 2026-10-13) removed the duplicate fleet names: the donor's
+// `WirelessCar_Wifi` and the earlier `4WDCar_Wifi` are gone from firmware AND
+// app. Each car now owns exactly ONE name; this car's is `2WD1MCar_WiFi` (the
+// 4WD4M car keeps `4WD4MCar_WiFi`). The app's own-hotspot registry
+// (`carProtocol.OWN_AP_NAMES`) lists both, so one phone can drive either car
+// without a name ever being guessed — never add a third spelling of either.
 constexpr char WIFI_AP_NAME[] = "2WD1MCar_WiFi";
 // FIN-48: the own-hotspot gateway. One source for the OLED fallback line so
 // the old "192.168.4.1" placeholder (a DIFFERENT subnet) can never appear on
@@ -258,4 +324,12 @@ constexpr int SERVO_ANGLE_MAX = 180;
 constexpr int SERVO_PULSE_MIN_US = 500;
 constexpr int SERVO_PULSE_MAX_US = 2500;
 constexpr int STEER_LIMIT_MIN = 10;
-constexpr int STEER_LIMIT_MAX = 90;
+// S-11 (owner bench report 2026-11-23): the ceiling is 60 deg, not 90. The
+// owner asked for "maximum steering angle to 60 degree ... if no previous values
+// are set start with middle value like 30 degree". STEER_LIMIT_DEFAULT is the
+// value a car with nothing saved in NVS starts at; a saved limit is remembered
+// and merely clamped into [MIN, MAX] on load (ParamsStore::loadSteerLimit), so
+// a car that had 90 stored comes up at 60 rather than keeping an unreachable
+// ceiling.
+constexpr int STEER_LIMIT_MAX = 60;
+constexpr int STEER_LIMIT_DEFAULT = 30;

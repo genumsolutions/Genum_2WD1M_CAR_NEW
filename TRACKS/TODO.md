@@ -1,9 +1,58 @@
-# TODO — Genum_4WD4M_CAR
+# TODO — Genum_2WD1M_CAR_NEW
+
+## 2026-11-27 U-143 — WIP (not flashed)
+
+Owner audit round, both cars. Findings and evidence live in
+`../todo/2026-11-27-owner-audit.md`. Two defects fixed in this tree (2.0.5):
+
+- **U-143a** `FACTORY;RESET` now resets the live webpage setting (`pageOff_ = false`).
+The wipe removed the NVS key but left the RAM flag, so a muted page stayed muted
+until the next power cycle — one setting that did not return to its default.
+- **U-143b** the boot OLED join row now requires `bootAutojoin_`: with "remember
+last router" OFF the panel shows the own hotspot instead of naming a saved router
+the car is deliberately not joining.
+
+**U-144 (same day, 2.0.6):** residue pass only — stale `BT ↔ SERVER` header, the
+retired `ESP_CLI` page note, the auto-join-OFF claim in the wipe comment, dead
+`KEY_TRIM`/`KEY_STEER_LIMIT` literals, and a wrong `BT` in the boot-defaults log.
+No behaviour change.
+
+Gates: contract 0 failures, webpage-js all PASS, syntax 10/10, real compile
+1,901,870 B flash / 81,456 B RAM with 0 warnings. Flash + the device round are
+still owed, so this stays `WIP`.
+
+## 2026-11-26 device round — OPEN
+
+First on-car test of 4.0.0. The cross-repo queue is `../todo/2026-11-26-device-test.md`:
+T2 (neither Bluetooth nor Wi-Fi links — the core-pin/drift branch is CLOSED 2026-11-26; both trees
+pin core 4.0.0 and `BluetoothComm.*` differ only in comments, so capture the boot log / stale NVS
+next), T4 (boot to last router), T9 (state survives power cycle), T10 (reset also clears the DB —
+firmware half done), T6 (motor lag/jitter), T7 (page D-pad position — code done, unflashed), T5
+(port every 4WD4M fix here). The 2WD1M tree is a clone: unexplained drift from the 4WD4M tree is
+itself a bug.
+
+**T3 as landed here:** `ModeManager::resetHeldDriveState()` is the single definition of "back to
+boot defaults" for held drive state, called by `onLinkLost()` (the `isConnectedNow()` true→false
+edge in `checkFailsafe()`) and by `factoryResetState()` (`FACTORY;RESET`). Speed drops to
+`MIN_SPEED`, the servo centres, the drive is stopped in the same loop (`runsAutonomous` exempt,
+like the failsafe), and the panel repaints idle in that tick without waiting for the 1 s broadcast
+or asking `hasWsClients()`. Trim is not cleared on a drop (it is persisted calibration, T9) — only
+the factory wipe clears it. Code only — **not flashed**, so the acceptance is unproven.
+
+**T4 as landed here:** `loadStoredWifi()` defaults `boot_autojoin` to **true**, `FACTORY;RESET`
+restores that default (and still cannot hop — the wipe clears `storedSsid_`), and the boot-join
+OLED row now shows `AP:<ssid>,joining <n>s`. The gate literal, the companion page check and
+mutants M127–M129 were inverted with the code (rule id `boot-hop-off` kept so the mutants still
+resolve).
+
+**T10 as landed here:** `FACTORY;RESET` now reaches `ModeManager::factoryResetState()` from the
+`.ino` system hook (keyed on the `FACTORY;CLEARED` reply) so the panel and RAM land on defaults in
+the same tick. **Not flashed.**
 
 ## Phase 0 — repo baseline + rename (2026-09-28) — DONE
 - [x] **P0-1** fresh copy from donor 1.8.4 (`d0bf8c0`) via `git archive` — no `.git/`, no
       `secrets.h`, no `build/`, donor TRACKS not carried
-- [x] **P0-2** rename: `Genum_4WD4M_CAR.ino` · FW_NAME `4WD4M Car` · FW_VERSION `1.0.0` ·
+- [x] **P0-2** rename: `Genum_4WD4M_CAR.ino` · FW_NAME `2WD1M Car` · FW_VERSION `1.0.0` ·
       BT `4WD CAR` · AP `4WDCar_Wifi` · AP subnet 192.168.245.1/24 · CI workflow name ·
       header comments · `storyboard.md` · `secrets.h.example` · `.gitignore`
 - [x] **P0-3** fresh `Readme.md` (v2 architecture, identity table, donor lineage)
@@ -62,6 +111,8 @@ See `TRACKS/DEVICE-TESTS.md` round 1.
 - [x] **U-96e** OWNER: flash main and confirm. Gates green / builds green on your toolchain. (Local gates: syntax 10/10, mutate-gates PASS, webpage-js PASS, relay-contract PASS - 2026-10-08)
 - [x] **U-96f** align core versions: the local gate runs **3.3.12**; `arduino-ci.yml` pins
       **3.3.11**. They are not proving the same thing. Low risk, worth settling.
+      **Settled 2026-11-20 at 4.0.0** — the core the core-4.x classic-BT fix targets. The
+      syntax gate's `$coreV` and the workflow pin move together from now on.
 - [ ] **U-96g** the reset LOOP itself is still uncured. U-95 made it *observable*, nothing
       more. First read after flash: `/status` → restart record, or the app's Restarts row.
       If `crash_count` is climbing, `reset_reason` + `last_crash_phase` name the culprit —

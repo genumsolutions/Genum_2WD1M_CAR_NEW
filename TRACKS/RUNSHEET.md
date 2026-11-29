@@ -1,16 +1,18 @@
-# RUNSHEET — flash 1.3.19 + the U-125 dual-link heap-admission pass
+# RUNSHEET — flash 2.0.0 + the U-125 / U-126 heap and boot-policy pass
 
-> One sheet for the owner's next bench session. Firmware **1.3.19** (UNFLASHED;
-> **1.3.11 IS on the car**) + app **3.2.8 / versionCode 61** (new signed APK).
+> One sheet for the owner's next bench session. Firmware **2.0.0** — the value in
+> `Config.h`, which this repo treats as its single source of truth — **UNFLASHED**;
+> the build actually on the car is older, so read `fw` from `/status` before you
+> start. App **3.4.5 / versionCode 69** (current signed APK).
 > Tick the rows in the row sheets as you go, NEWEST ROUND FIRST — car `TRACKS/DEVICE-TESTS.md`:
 > (**U-125-1/2 — this flash's own fix — then** U-124-⑫ · U-121-E2 · U-121-E · Q1-1/Q1-2 · U-120-B · U-117-1..3 · U-119-1 · U-116-10..15,
 > U-115-1..3 · U-113-8..15) · app `mobile/TESTING.md` — **U-125-1..5** · U-124-1..9 · U-123-1..4 · U-122-1..4 · U-121-A1..C2 + R1-A..D · U-120-C1..E3 ·
 > U-117-1..4 · U-118-1..4 · U-119-1 · U-116-1..9, 13, 16..20).
 > **F-61: every gate behind this build is green and none of it is device evidence.**
 
-## 0 · What this one flash carries (1.3.11 → 1.3.19)
+## 0 · What this one flash carries (earlier build → 2.0.0)
 
-The car is on **1.3.11** already; 1.3.12 through 1.3.19 all ride this flash:
+Every round below rides this one upload:
 
 | Round | What you should notice |
 |---|---|
@@ -18,7 +20,7 @@ The car is on **1.3.11** already; 1.3.12 through 1.3.19 all ride this flash:
 | **U-124 ⑫ (1.3.18)** | **The turned-off page finally says so.** With the Webpage toggle OFF a browser got `Content-Length: 0` and the body past it — a **white screen**; the "The car's web page is turned off" message never rendered. One line (`setContentLength(len)` before the same `send`) — row **U-124-⑫**; the app's half (page/Wi-Fi state and IP visibility) is app row **U-124-5/6** |
 | **U-121 E2 (1.3.17)** | **Connecting the Wi-Fi FROM THE APP never resets the car** — the owner's *"resets again and again whenever i try to connect the wifi"*. The switch machines' `WiFi.mode()`/`WiFi.begin()` steps now sit on the same 32000 B floor the retry defers on: below it the step is deferred with the radio untouched (`[RADIO] step deferred: low heap`), and after 4 s the switch is **abandoned honestly** (`[RADIO] switch abandoned: low heap`) rather than run into a starved heap — row **U-121-E2** |
 | **U-121 E (1.3.16)** | **The BT-on + Wi-Fi-drop retry stops churning.** Below the floor the retry is deferred with the capped budget and backoff untouched (`[REJOIN] retry deferred: low heap`), resuming the pass Bluetooth goes away — row **U-121-E** |
-| **Q1 (1.3.15)** | **The boot-hop is stopped.** Power-up stays on `4WD4MCar_WiFi` (`;AUTOJOIN=OFF`, serial `boot auto-join disabled - staying on own hotspot`); only the APP's smart-link joins a router. Opt back in with `WIFICFG;AUTOJOIN;ON` — rows Q1-1/Q1-2 in `DEVICE-TESTS.md` |
+| **Q1 (1.3.15)** | **The boot-hop is stopped.** Power-up stays on `2WD1MCar_WiFi` (`;AUTOJOIN=OFF`, serial `boot auto-join disabled - staying on own hotspot`); only the APP's smart-link joins a router. Opt back in with `WIFICFG;AUTOJOIN;ON` — rows Q1-1/Q1-2 in `DEVICE-TESTS.md` |
 | **U-120 B (1.3.15)** | **The Webpage toggle actually works.** The app's `WIFICFG;WIFI;PAGE;…` used to be swallowed by the earlier `;WIFI` branch (always `ERROR;Syntax`, so the switch snapped back to ON) — fixed; row **U-120-B** in `DEVICE-TESTS.md` |
 | **U-117 (1.3.14)** | **The webpage state is on every surface.** STATE carries `;PAGE=ON|OFF` (Bluetooth-only apps finally read it), `/status` keeps `page_on`, and a turned-OFF page stays OFF across a power cycle — the "toggle not working" report had one car half and one app half, and both are in this flash |
 | **P4 / item F (1.3.13)** | **The car REFUSES a second link it cannot afford.** Both links normally come up as before; under the old freeze window the second raise is held back, the incumbent keeps working, and `;LINKCAP=0` / `"link_cap":0` say why (serial: `[LINKCAP] …`) |
@@ -43,7 +45,7 @@ bench pass below verifies them, not re-flashes them:
 first boot (`wipeRoutersOnFreshFirmware()`): both transports ON, auto-join OFF (Q1),
 no router saved. Re-add your router in Step 5.
 
-## 1 · Flash 1.3.19 (USB)
+## 1 · Flash 2.0.0 (USB)
 
 ESP32 Dev Module, **Partition Scheme = Huge APP (required)**, upload **115200**
 (this CH340 fails at the default 921600):
@@ -53,38 +55,36 @@ ESP32 Dev Module, **Partition Scheme = Huge APP (required)**, upload **115200**
 
 > **If `arduino-cli` answers `Platform 'esp32:esp32' not found`:** on this box it
 > defaults its data dir to `%TEMP%\opencode\tools\data` while the real install
-> is in `%LOCALAPPDATA%\Arduino15` (esp32 core 3.3.12). Add
+> is in `%LOCALAPPDATA%\Arduino15` (esp32 core 4.0.0). Add
 > `--config-file <file>` to both commands, with that file carrying
 > `directories.data: C:\Users\caspe\AppData\Local\Arduino15`.
 
-(1.3.11 is on the car; 1.3.19 is another version-change wipe of the saved
-routers — expected. **1.3.9 and older are superseded.**)
+(`Config.h` is at **2.0.0**, a version change, so the first boot wipes the saved
+routers + transport toggles — expected. Older builds are superseded.)
 
 Capture the first boot while you are at it (~15 s, resets the board):
 
-    python tools/serial_capture.py COM<port> 15 boot-1.3.19.log
+    python tools/serial_capture.py COM<port> 15 boot-2.0.0.log
 
-**Expect in that log:** `[BOOT] Restored mode=4WD4M`, the router-wipe line
-(version change), `Own AP active: 4WD4MCar_WiFi`, and
-`[V2] Web layer always-on: AP=4WD4MCar_WiFi ip=192.168.245.1 http=:80 ws=:81`
+**Expect in that log:** `[BOOT] Restored mode=2WD1M`, the router-wipe line
+(version change), `Own AP active: 2WD1MCar_WiFi`, and
+`[V2] Web layer always-on: AP=2WD1MCar_WiFi ip=192.168.245.1 http=:80 ws=:81`
 — **`AP=` must NOT be empty** (that was U-109's bug). No
 `[RADIO] skip-softAP/sta-busy`, no `[RELAY]` lines. The boot probe runs here too
 (Step 6).
 
 ## 2 · Install the signed app APK
 
-Install **`D:\GENUM-APP-BUILD\genum-solutions-3.2.8-v61-arm64.apk`** on the
-phone (or run `adb install -r` with that file). It is signed with the same
-release key as the previous build and must update app **3.2.7/60** in place.
-Confirm About reports **3.2.8**. This round is a native APK build, not an OTA
-upload; the live release manifest remains at its last published version until
-the APK is separately uploaded.
+Install the current signed release APK (app **3.4.5 / versionCode 69**, from
+`D:\GENUM-APP-BUILD\`) on the phone, or `adb install -r` it. It must update the
+installed build **in place** — do not uninstall first, or the saved device
+preferences go with it. Confirm About reports **3.4.5**.
 
 ## 3 · Bluetooth: forget and re-pair
 
 1. Android Settings → Bluetooth → **forget the old `4WD CAR` bond** (that name
    is dead — the firmware no longer advertises it).
-2. In the app, scan → pair to **`4WD4M Car`**. **No PIN is asked**; if one is
+2. In the app, scan → pair to **`2WD1M Car`**. **No PIN is asked**; if one is
    ever requested it is `1234`.
 3. The bond completes and the app's Bluetooth link opens.
 
@@ -93,12 +93,12 @@ the APK is separately uploaded.
 
 ## 4 · Own hotspot: forget, re-join, read /status
 
-Android caches a stale profile against an open AP — forget `4WD4MCar_WiFi`
+Android caches a stale profile against an open AP — forget `2WD1MCar_WiFi`
 once, re-join. Expect an `192.168.245.x` address, then open:
 
     http://192.168.245.1/status
 
-Check `ap` = `4WD4MCar_WiFi` (**never empty**), `fw` = `1.3.17`, and the crash
+Check `ap` = `2WD1MCar_WiFi` (**never empty**), `fw` = `2.0.0`, and the crash
 fields (`crash_count`, `reset_reason`, the phase). Also check `tele_params` reads
 `freq=1600, vyse=0` (U-114) and that `wifi_enabled`/`bt_enabled`/`boot_autojoin`
 report your actual toggles, not `1600`/`0`. The page's mode dropdown and
@@ -116,7 +116,7 @@ switch rows: `python tools/bench_u90_u92.py <car-ip>`.
 
 - **U-115-1 — ⭐ the own hotspot is joinable the second it appears (router ABSENT).**
   Switch the saved router OFF (or move the car out of range), then cold-boot. The
-  phone's Wi-Fi scan sees `4WD4MCar_WiFi` and a **join completes within seconds** —
+  phone's Wi-Fi scan sees `2WD1MCar_WiFi` and a **join completes within seconds** —
   no "detected but won't connect", no waiting for a Bluetooth-off moment. Serial
   shows the boot reachability probe and then **no rejoin churn** (the car stays
   AP-only because the router was absent).
@@ -148,7 +148,7 @@ that the app cannot answer are here.
 - **U-113-9 — ⭐ issue 7: Wi-Fi OFF hides everything** — see Step 8b (E3).
 - **U-113-10 — issue 9: the page is up with NO app attached** — see Step 8b (E4).
 - **U-113-11 — issue 7b: both ON ⇒ both offered.** With both toggles ON and no
-  client attached: hotspot visible, page browsable, `4WD4M Car` advertising — all
+  client attached: hotspot visible, page browsable, `2WD1M Car` advertising — all
   at once.
 - **U-113-15 — ⭐ issue 8: a setting changed on ONE surface survives every restart.**
   Change a setting on the app OR the car (mode / speed / router / toggle), then
@@ -181,7 +181,7 @@ and the deltas `boot → bt-stack` and `wifi-ap → both-links` (`max` collapsin
 - **E3 — issue 7: OFF hides everything.** With BT ON, send `WIFICFG;WIFI;OFF` (app
   Connectivity panel, or the page console) and keep the phone's Wi-Fi scan open.
   Capture for ~60 s: `python tools/serial_capture.py COM<port> 60 e3-wifi-off.log`
-  Within a few seconds the scan must stop listing `4WD4MCar_WiFi` and
+  Within a few seconds the scan must stop listing `2WD1MCar_WiFi` and
   `http://192.168.245.1` must become unreachable. **Leave it OFF ≥ 1 min and
   re-scan**: the SSID must NOT come back. `WIFICFG;WIFI;ON` brings everything back.
 - **E4 — issue 9: the page with nobody attached.** Wi-Fi ON and the **app closed**.

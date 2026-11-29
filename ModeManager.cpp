@@ -1,5 +1,5 @@
 // =====================================================================
-// Genum_4WD4M_CAR — multimode 4WD4M car firmware (ESP32 + L298N)
+// Genum_2WD1M_CAR_NEW — multimode 2WD1M car firmware (ESP32 + L298N + servo)
 // File: ModeManager.cpp — mode engine: handleCommand() single path (T-1),
 //       registry gating, failsafe, STATE/CAP/NACK broadcast
 // Property of GENUM SOLUTIONS PVT. LTD.
@@ -19,7 +19,9 @@ static uint32_t defaultNow() { return millis(); }
 // 2WD1M-compat drive handler (D-2 approved; ported from the
 // Genum_SELF_BALANCE_CAR reference where it is proven on hardware).
 static TwoWD1M g_2wd1mHandler;
-static int g_steerLimit = 90;
+// S-11: a car with nothing saved for steering starts at STEER_LIMIT_DEFAULT
+// (30 deg), not at the old 90 ceiling. A saved value still wins on boot.
+static int g_steerLimit = STEER_LIMIT_DEFAULT;
 
 // ---- Mode registry (D-2; v2 fleet reference) ----
 // token = canonical protocol token (MODE_CMDS[] parity with the ESP remote).
@@ -35,8 +37,9 @@ static int g_steerLimit = 90;
 //                   car renders its own COMING SOON / IN PROGRESS frame).
 // v2 ARCHITECTURE (owner ruling R-4, plan § Phase 1): the web layer is an
 // ALWAYS-ON connection/setup channel, NOT a mode. ESP_SER (webserver) and
-// ESP_CLI (webclient) are retired as drive modes → CS; 4WD4M is the single
-// live drive mode and accepts drive over BOTH transports (Bluetooth via
+// ESP_CLI (webclient) are retired as drive modes → CS; in THIS project 2WD1M is
+// the single LIVE drive mode (4WD4M survives as a CS alias) and it accepts drive
+// over BOTH transports (Bluetooth via
 // acceptsBtDrive, WebSocket/HTTP via the WIRE source — see handleCommand()).
 const ModeManager::ModeEntry ModeManager::MODE_REGISTRY[ModeManager::MODE_COUNT] = {
   //                     token     display             sgn   auto  drive avail       btDrive
@@ -180,6 +183,24 @@ void ModeManager::pushTransportToggles() {
   if (!oled_) return;
   oled_->setTransportToggles(w, b);
   // Pronto: setTransportToggles() set linkDirty, so this frame lands now.
+  oled_->draw(statusText_, speed_, isConnectedNow(), getModeString(), extraInfo_);
+}
+
+// U-107c: push exclusive mode to OLED. When one connection is active and both
+// transports are enabled (the other is parked), hide connection-method rows.
+// Only when both are available (idle) do the BT/WiFi frames alternate.
+void ModeManager::pushExclusiveMode() {
+  WebServerComm* ws = WebServerComm::instance();
+  const bool w = ws ? ws->wifiEnabled() : true;
+  const bool b = ws ? ws->btEnabled() : true;
+  const bool anyConnected = isConnectedNow();
+  // Exclusive: a client is connected while both transports are ON (one parked).
+  const bool exclusive = anyConnected && w && b;
+  if (exclusive == lastExclusiveMode_) return;  // unchanged - no repaint
+  lastExclusiveMode_ = exclusive;
+  if (!oled_) return;
+  oled_->setExclusiveMode(exclusive);
+  // Repaint pronto so connection rows hide/show immediately.
   oled_->draw(statusText_, speed_, isConnectedNow(), getModeString(), extraInfo_);
 }
 
@@ -543,7 +564,12 @@ void ModeManager::sendState() {
   // v2: fan out to EVERY transport in EVERY mode — comm_ is the always-on
   // web transport (WS/HTTP) and auxComm_ is Bluetooth. (Donor mirrored BT
   // only inside SERVER mode; v2 has no mode-gated transport at all.)
+  // U-138: always send STATE so the app/OLED knows connection status change.
+  // Even when disconnected, the app must know the car went offline.
   if (comm_ && comm_->connected()) {
+    sendStateOn(*comm_);
+  } else if (comm_) {
+    // Car was connected, now disconnected - send state so app knows
     sendStateOn(*comm_);
   }
   if (auxComm_ && auxComm_ != comm_ && auxComm_->connected()) {
@@ -581,6 +607,11 @@ void ModeManager::sendStateOn(CommInterface& comm) {
   // Connections-Hub: plus the stable board id (`;ID=`), the fw:<id> profile
   // key source for WiFi-only cars (STATE:000000..FFFFFF hex).
   char wifiKeys[384] = "";
+  // U-132 (2026-11-23): the canonical project id rides every STATE line, so a
+  // Bluetooth-only consumer can group the device by project without ever seeing
+  // the WS JSON. Static literal from Config.h - no escaping needed, and nothing
+  // a phone sent is ever interpolated here.
+  snprintf(wifiKeys, sizeof(wifiKeys), ";PROJ=%s", FW_PROJECT);
   // v2: WiFi truth (SSID / AP id / reachable IP) rides EVERY STATE line in
   // EVERY mode — the web layer is always-on and no longer SERVER-scoped.
   // (instanceForWs may be null pre-setup(); guarded.)
@@ -757,10 +788,18 @@ void ModeManager::checkFailsafe() {
     readyDisplayed_ = false;
     lastCommandTimeMs_ = now;
     if (currentMode_ == Mode::M2WD1M) steeringServo_.center();
+    if (!connectedNow) {
+      // T3 (2026-11-26 device round): the link is GONE. Safety was already
+      // covered by the 2 s failsafe; this is the state/presentation half —
+      // drop the holds and repaint idle now, in this tick, from the car's
+      // defaults rather than the last throttle the app sent.
+      onLinkLost();
+      return;
+    }
     // T-46 (round-4): dedupe the edge frame — skip the redraw when the
     // new message matches the last shown status, so rapid Reconnected /
     // Disconnected chattering during BT settling no longer floods the OLED.
-    snprintf(statusText_, STATUS_TEXT_LEN, connectedNow ? "Reconnected" : "Disconnected");
+    snprintf(statusText_, STATUS_TEXT_LEN, "Reconnected");
     if (strcmp(statusText_, lastOledStatus_) != 0 && oled_) {
       oled_->draw(statusText_, speed_, connectedNow, modeToString(currentMode_), extraInfo_);
       strncpy(lastOledStatus_, statusText_, STATUS_TEXT_LEN - 1);
@@ -821,6 +860,11 @@ void ModeManager::run() {
   // T-13: flush any pending debounced NVS persist (mode + speed) when due.
   flushModeSpeedPersistIfDue();
 
+  // U-132: advance the motor soft-start / reversal dead-time state machine.
+  // Non-blocking by construction (millis() comparisons only), so neither the
+  // command drain below nor the failsafe read is delayed by a ramp.
+  if (motor_) motor_->update();
+
   // Single command path (F-20b): both channels go through handleCommand().
   if (auxComm_ != nullptr && auxComm_->available()) {
     size_t n = readLineFromComm(auxComm_, cmdBuf, sizeof(cmdBuf), 20);
@@ -849,6 +893,8 @@ void ModeManager::run() {
   // U-107 (owner 2026-10-13): keep the OLED's last-two-rows rule in step with
   // the U-105 transport toggles (change-gated internally).
   pushTransportToggles();
+  // U-107c: hide connection-method rows when one link is active (exclusive mode).
+  pushExclusiveMode();
   // U-107b (owner 2026-10-14): drive the frame/name-vs-IP rotation on its own
   // clock. Without this the phases only advanced inside a content-changing
   // draw() — and an idle car never changes content, so the alternation froze on
@@ -878,6 +924,71 @@ void ModeManager::resetFailsafe() {
   failsafeActive_ = false;
   readyDisplayed_ = false;
   lastCommandTimeMs_ = nowFn_();
+}
+
+// T3/T10 (2026-11-26 device round): the ONE definition of "back to boot
+// defaults" for held DRIVE state. onLinkLost() and factoryResetState() both
+// call this, so "the app went away" and "the user wiped the car" can never
+// disagree about what a default is.
+//
+// `driveTrim_` is deliberately NOT cleared here: trim is persisted CALIBRATION
+// (T9 requires it to survive a power cycle), not a value the last command was
+// holding. Zeroing it on every link drop would show one trim during the
+// session and another after the next boot. Only the factory wipe clears it.
+void ModeManager::resetHeldDriveState() {
+  speed_ = static_cast<uint16_t>(MIN_SPEED);
+  if (currentMode_ == Mode::M2WD1M) steeringServo_.center();
+  // T3 acceptance: the drive stops in the SAME loop as the link loss, not 2 s
+  // later on the failsafe. Same exemption as the failsafe itself — an
+  // autonomous mode is supposed to keep running with nobody attached.
+  if (motor_ && !registryFor(currentMode_).runsAutonomous) motor_->drive(Action::STOP, 0);
+  failsafeActive_ = false;
+  readyDisplayed_ = false;
+  lastCommandTimeMs_ = nowFn_();
+}
+
+void ModeManager::onLinkLost() {
+  resetHeldDriveState();
+  snprintf(statusText_, STATUS_TEXT_LEN, "Disconnected");
+  // T3: repaint in THIS tick, and do NOT gate it on hasWsClients() — the
+  // client that would have rendered the next 1 s broadcast is gone by
+  // definition, which is precisely why the panel used to freeze on the last
+  // throttle. No T-46 dedupe here: a true->false edge always differs from the
+  // frame before it, so there is nothing to dedupe against.
+  if (oled_) {
+    oled_->draw(statusText_, speed_, false, modeToString(currentMode_), extraInfo_);
+    strncpy(lastOledStatus_, statusText_, STATUS_TEXT_LEN - 1);
+    lastOledStatus_[STATUS_TEXT_LEN - 1] = '\0';
+    lastOledMs_ = nowFn_();
+  }
+}
+
+void ModeManager::factoryResetState() {
+  // T10: FACTORY;RESET has already erased `botcfg`. The RAM copies of the
+  // persisted settings must follow in the same tick, or the running session
+  // keeps reporting — and showing — exactly what was just wiped, and the mode
+  // it was in survives as if the reset had not happened.
+  resetHeldDriveState();
+  driveTrim_ = 0;
+  g_2wd1mHandler.setTrim(0);
+  g_steerLimit = STEER_LIMIT_DEFAULT;
+  g_2wd1mHandler.setSteerLimit(g_steerLimit);
+  // The mode too: with no stored mode, applyBootState() keeps the compile-time
+  // default, so a wipe must land there rather than on whatever was live.
+  currentMode_ = Mode::M2WD1M;
+  steeringServo_.center();
+  snprintf(statusText_, STATUS_TEXT_LEN, "Ready");
+  if (oled_) {
+    oled_->setModeContext(getModeToken(),
+                          registryFor(currentMode_).isStub(),
+                          registryFor(currentMode_).avail == ModeAvail::WIP,
+                          registryFor(currentMode_).acceptsDrive);
+    oled_->draw(statusText_, speed_, isConnectedNow(),
+                modeToString(currentMode_), extraInfo_);
+  }
+  strncpy(lastOledStatus_, statusText_, STATUS_TEXT_LEN - 1);
+  lastOledStatus_[STATUS_TEXT_LEN - 1] = '\0';
+  lastOledMs_ = nowFn_();
 }
 
 // T-13: debounced NVS persistence of the authoritative mode + speed. The
@@ -931,7 +1042,7 @@ void ModeManager::applyBootState() {
       FW_LOG("[BOOT] Restored speed=%u\n", (unsigned)speed_);
     }
   } else {
-    FW_LOG("[BOOT] No boot state found; keeping defaults (BT / MIN_SPEED).\n");
+    FW_LOG("[BOOT] No boot state found; keeping defaults (2WD1M / MIN_SPEED).\n");
   }
 
   if (motor_) motor_->drive(Action::STOP, 0);
