@@ -38,7 +38,12 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: arduino-ci-${{ github.ref }}
+  # Cancel only runs of the SAME event kind on the same ref. This keeps the
+  # useful "new push cancels an in-flight push run" behavior, while preventing
+  # a workflow_dispatch from cancelling a push run (or vice versa) on the same
+  # commit — that cancellation is what made a green compile look like the commit
+  # failed when a push and a dispatch overlapped on the same SHA.
+  group: arduino-ci-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 defaults:
