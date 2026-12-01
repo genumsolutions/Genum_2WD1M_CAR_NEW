@@ -7,18 +7,14 @@ history had grown into a single 3,247-character line - 34% of that file - which
 made `Config.h` hard to read, diff and blame. The notes were worth keeping; the
 one-line dump was not. `Config.h:10` remains the source of truth for the value.
 
-> UNFLASHED. Everything from 1.2.4 down was source-only when written; the bench
-> car was still on an older build. See `TRACKS/SESSION-2026-10-22-U120.md` for
-> the current resume point.
-
-> **Version line (2026-11-23, owner decision).** `Config.h:10` used to read **2.0.0**;
-> it now reads **3.0.0**. `Config.h` is the single source of truth, and the 2WD1M own
-> value is now 3.0.0. The 1.3.x headings below are the inherited 4WD4M-lineage history
-> these changes were written against, not this repo's numbering. Consequence, by design:
-> the first boot after any flash that changes the value is a version change, so
-> `wipeRoutersOnFreshFirmware()` erases the saved routers and transport toggles. That is
-> the U-98 "a flash starts clean" ruling, not a defect — re-add the router on the bench
-> (RUNSHEET Step 5).
+> Current device status: 3.0.6 was flashed to the known 2WD1M board on COM5 and
+> the written segments passed hash verification. The post-flash `/status`,
+> OLED version, and BT/Wi-Fi acceptance are still pending. See `TRACKS/DEVICE-TESTS.md`.
+
+> **Historical version note (superseded by 3.0.1).** Earlier notes below reflect a
+> ruling that version changes erased router state. Since 3.0.1, a firmware version
+> change preserves saved routers and transport toggles; use `FACTORY;RESET` only when
+> a deliberate clean slate is needed.
 
 ## 3.0.6 — reconnect admission and brownout investigation
 
@@ -35,8 +31,12 @@ one-line dump was not. `Config.h:10` remains the source of truth for the value.
 - Firmware marker is 3.0.6. Contract and syntax gates pass; Arduino CLI build
   passed on core 4.0.0 / Huge APP (**1,902,658 B flash / 81,456 B RAM**).
   `--warnings all` still reports existing warnings (missing local `secrets.h`,
-  LEDC deprecation, and unrelated formatting/order warnings). Flash and physical
-  reconnect acceptance remain outstanding.
+  LEDC deprecation, and unrelated formatting/order warnings). GitHub CI passed
+  for commit `6fa06d2`.
+- Flashed to ESP32-D0WDQ6 `08:f9:e0:e3:75:58` on COM5 at 115200 baud. esptool
+  verified the bootloader, partition table, boot_app0, and application writes.
+  No full-chip erase or merged-image write was used; NVS was not intentionally
+  erased. `/status`, OLED version, and physical reconnect acceptance are pending.
 
 ## 3.0.5 (2026-12-02) — bench-confirmed boot image
 

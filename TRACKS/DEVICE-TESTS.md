@@ -3,6 +3,30 @@
 > Owner-at-the-bench sheets. Test order per standing rule: physical remote first — EXCEPT this
 > car, until O-3 (remote pairing update for `2WD1M Car`) lands → app-first for round 1.
 
+## 2026-12-02 round — 3.0.6 reconnect admission (COM5 flash verified; device tests pending)
+
+> The 3.0.6 image was uploaded to the known ESP32-D0WDQ6 on COM5 at 115200 baud.
+> esptool verified the application hash. NVS was not intentionally erased. The
+> post-flash `/status`, OLED version, and BT/Wi-Fi behavior have not been verified.
+> A prior serial record showed `BROWNOUT` with crash count 4; do not steer or drive
+> until ESP32/servo/motor power is checked under load. Keep drive commands neutral.
+
+- [ ] **306-1 — verify flashed version without moving the car.** Connect by phone
+      using one method and confirm `/status` reports `"fw":"3.0.6"`; record the
+      link owner, link capacity, reset reason, and crash count if available.
+- [ ] **306-2 — Wi-Fi disconnect restores Bluetooth.** Join `2WD1MCar_WiFi`,
+      confirm the page/status responds, disconnect explicitly, then connect over
+      Bluetooth without restarting the car.
+- [ ] **306-3 — Bluetooth disconnect restores Wi-Fi.** Connect over Bluetooth,
+      explicitly disconnect in the app, then join the car Wi-Fi without restarting.
+- [ ] **306-4 — repeat both directions once.** Use Wi-Fi → BT → Wi-Fi and then
+      BT → Wi-Fi → BT with drive commands neutral. Record any reset or missing
+      radio before power-cycling.
+- [ ] **306-5 — power fault cleared before motion.** Measure ESP32, servo, and
+      motor supply under load; only after the rails are stable test steering,
+      then motors with the wheels raised. Record reset reason/crash count after
+      each stage. Never disable brownout detection.
+
 ## 2026-11-27 round — U-143: reset restores the webpage setting; boot row respects AUTOJOIN (flash **2.0.6** — DEVICE VERIFY PENDING)
 
 > Written 2026-11-27 from the owner's rule *"reset everything to the default ones"*
