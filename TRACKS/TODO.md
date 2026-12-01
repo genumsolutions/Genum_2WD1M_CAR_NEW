@@ -1,6 +1,6 @@
 # TODO — Genum_2WD1M_CAR_NEW
 
-## 2026-12-01 bench round — WIP (3.0.4 source, unflashed)
+## 2026-12-01 bench round — DEVICE (3.0.6 flashed, acceptance pending)
 
 Owner flashed 3.0.0 on both cars and saw no change; that is correct — since the tree restore the
 only source diff is the `FW_VERSION` string (`git diff 425afaf..HEAD -- '*.cpp' '*.h' '*.ino'` is
@@ -17,6 +17,26 @@ at 0. **Fixed in source (3.0.1):** the window opens at attachment and is fed by 
 direction (`BT_SPP_STALL_MS`, 6 s); one final STATE is sent on the loss edge; `LINK_OWNER_HOLD_MS`
 is 250 ms; and `markFirmwareVersion()` no longer erases the saved router on a version change.
 Compiled clean. Status stays `WIP` until flashed and confirmed on the car (F-61).
+
+### 3.0.6 update (2026-12-02)
+
+- Firmware marker is 3.0.6 in `Config.h`; source contracts, webpage JS and
+  syntax gates pass locally, and GitHub Arduino CI run `46734061117` passed
+  for commit `6fa06d2`.
+- 3.0.6 was flashed to the known board ESP32-D0WDQ6 `08:f9:e0:e3:75:58` on
+  COM5 at 115200; esptool hash-verified every written segment. NVS was not
+  erased. The application is at `0x10000`.
+- The earlier boot record still reports `BROWNOUT` with crash count 4, so the
+  supply fault is unresolved. Do not steer or drive until the servo/motor rail
+  is measured; do not disable brownout detection.
+- Still owed: `/status` and OLED must read 3.0.6, then run the BT/Wi-Fi
+  handoff and reconnect rows. Upload verification alone is not acceptance.
+- Flash-ready cold build (core 4.0.0 / Huge APP) on 2026-12-02:
+  1,835,402 B program storage (58%), 79,428 B RAM (24%). Application SHA-256
+  `66e7602e73ec2a666977680a5df3889654bdedc163fc48a06da6a79d514ffc72`;
+  merged image SHA-256
+  `5505a31d16e86b69d10395223984b4a8b6560526013ae1ffe2beede4c58fe8d8`.
+  Artifacts are in `.build/` (gitignored, local).
 
 ## 2026-11-27 U-143 — WIP (not flashed)
 
