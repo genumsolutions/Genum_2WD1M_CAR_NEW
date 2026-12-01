@@ -20,6 +20,24 @@ one-line dump was not. `Config.h:10` remains the source of truth for the value.
 > the U-98 "a flash starts clean" ruling, not a defect — re-add the router on the bench
 > (RUNSHEET Step 5).
 
+## 3.0.6 — reconnect admission and brownout investigation
+
+- **Repeat-connect gate corrected.** The loop used `webUp` (the server's running
+  state) as evidence of a live Wi-Fi owner. After Wi-Fi disconnected, the server
+  remained up; at the observed low free heap this could refuse Bluetooth's return
+  to standby as a second link. Admission now checks for an actual WebSocket or SPP
+  client, preserving the heap floor when another client is live while allowing an
+  idle parked method to re-advertise.
+- **Brownout recorded on COM5.** The 2WD1M boot record showed reset reason
+  `BROWNOUT` and crash count 4 after the owner's steering/restart report. This is
+  a power-rail event, not evidence of a software watchdog failure; inspect the
+  ESP32, servo, and motor supplies under load before further steering tests.
+- Firmware marker is 3.0.6. Contract and syntax gates pass; Arduino CLI build
+  passed on core 4.0.0 / Huge APP (**1,902,658 B flash / 81,456 B RAM**).
+  `--warnings all` still reports existing warnings (missing local `secrets.h`,
+  LEDC deprecation, and unrelated formatting/order warnings). Flash and physical
+  reconnect acceptance remain outstanding.
+
 ## 3.0.5 (2026-12-02) — bench-confirmed boot image
 
 - Version marker only; no firmware behavior changed from 3.0.4. This build makes the
