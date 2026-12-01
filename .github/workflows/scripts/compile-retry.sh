@@ -1,31 +1,55 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Retry the Espressif 4.0.0 platform + its core tool deps with conservative
-# backoff. A single transient HTTP failure on a core tool dependency (for
-# example 618 on mklittlefs during core install) should not abort the entire
-# compile job before the sketch is ever reached. The platform install itself is
-# the only operation that needs retry here — the sketch compile step is not
-# retried because a real sketch error should fail fast.
+# Install arduino-cli (pinned) and then retry the Espressif 4.0.0 platform core
+# install with exponential backoff. A single transient HTTP failure on a core
+# tool dependency (for example 618 on mklittlefs/mkspiffs during core install)
+# should not abort the compile job before the sketch is ever reached.
 #
-# This script is the backend compile step called from .github/workflows/arduino-ci.yml.
-# It expects arduino-cli to already be on PATH and CI_ESP32_PIN to be set (the
-# workflow passes it as an env block, same as the compile-sketches action used to).
+# arduino-cli is installed by this script because the hosted runner does not ship
+# it — the compile-sketches action normally installs it as part of its own setup.
+# We pin the CLI version to 1.6.0 (the version the owner's local tool uses) so the
+# "latest" moving part cannot drift and hit a broken download URL on a future run.
+#
+# This script is the platform-install step called from
+# .github/workflows/arduino-ci.yml. It reads CI_ESP32_PIN from the workflow env
+# (the same block the compile-sketches action used to receive).
+
+CLI_VERSION="1.6.0"
+ARCHIVE="arduino-cli_${CLI_VERSION}_Linux_64bit.tar.gz"
+DOWNLOAD_URL="https://downloads.arduino.cc/arduino-cli/${ARCHIVE}"
+CLI_DIR="$(pwd)/arduino-cli"
+
+# ---- install arduino-cli ----
+echo "::group::install arduino-cli ${CLI_VERSION}"
+if [ -x "${CLI_DIR}/bin/arduino-cli" ]; then
+  echo "::notice::arduino-cli already present at ${CLI_DIR}/bin/arduino-cli"
+else
+  mkdir -p "${CLI_DIR}"
+  TMP_ARCHIVE="$(pwd)/${ARCHIVE}"
+  curl --location --fail --silent --show-error --output "${TMP_ARCHIVE}" "${DOWNLOAD_URL}"
+  tar -xzf "${TMP_ARCHIVE}" -C "${CLI_DIR}"
+  rm -f "${TMP_ARCHIVE}"
+  # The tarball contents: arduino-cli, arduino-cli-debug, etc. at top level.
+  # Move them into cli_dir/bin so arduino-cli is on PATH below.
+  if [ -f "${CLI_DIR}/arduino-cli" ]; then
+    mkdir -p "${CLI_DIR}/bin"
+    mv "${CLI_DIR}/arduino-cli" "${CLI_DIR}/bin/arduino-cli"
+    chmod +x "${CLI_DIR}/bin/arduino-cli"
+  fi
+fi
+echo "::endgroup::install arduino-cli ${CLI_VERSION}"
+
+export PATH="${CLI_DIR}/bin:${PATH}"
+arduino-cli version
 
 PLATFORM_DESC="${CI_ESP32_PIN}"
 MAX_ATTEMPTS=5
 BASE_SLEEP=12
-CURL_RETRIES=3
-CURL_BACKOFF=4
 
 attempt=1
 while : ; do
   echo "::group::platform install (attempt ${attempt}/${MAX_ATTEMPTS})"
-  if curl --retry $CURL_RETRIES --retry-delay $CURL_BACKOFF --retry-connrefused --location --fail --silent --show-error --output /dev/null "https://espressif.github.io/arduino-esp32/package_esp32_index.json"; then
-    echo "::notice::Espressif index reachable — running arduino-cli core install"
-  else
-    echo "::warning::Espressif index not reachable on attempt ${attempt} — will retry the whole install"
-  fi
   if arduino-cli core install --additional-urls "https://espressif.github.io/arduino-esp32/package_esp32_index.json" $PLATFORM_DESC; then
     echo "::endgroup::platform install — success"
     break
