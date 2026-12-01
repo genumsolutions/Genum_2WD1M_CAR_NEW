@@ -10,18 +10,22 @@
 > post-flash `/status`, OLED version, and BT/Wi-Fi behavior have not been verified.
 > A prior serial record showed `BROWNOUT` with crash count 4; do not steer or drive
 > until ESP32/servo/motor power is checked under load. Keep drive commands neutral.
+> The mobile app now treats `LINKCAP=0` as live capacity telemetry, not a method
+> ban, and closes the incumbent transport before dialing the alternate method.
 
 - [ ] **306-1 — verify flashed version without moving the car.** Connect by phone
       using one method and confirm `/status` reports `"fw":"3.0.6"`; record the
       link owner, link capacity, reset reason, and crash count if available.
-- [ ] **306-2 — Wi-Fi disconnect restores Bluetooth.** Join `2WD1MCar_WiFi`,
-      confirm the page/status responds, disconnect explicitly, then connect over
-      Bluetooth without restarting the car.
-- [ ] **306-3 — Bluetooth disconnect restores Wi-Fi.** Connect over Bluetooth,
-      explicitly disconnect in the app, then join the car Wi-Fi without restarting.
+- [ ] **306-2 — in-app Wi-Fi → Bluetooth handoff.** Join `2WD1MCar_WiFi`,
+      confirm the page/status responds, then select Bluetooth in the same app
+      session. Confirm Wi-Fi closes, SPP connects, and the car does not restart.
+- [ ] **306-3 — in-app Bluetooth → Wi-Fi handoff.** Connect over Bluetooth,
+      select Wi-Fi in the same app session, and confirm Bluetooth closes, the
+      AP/WebSocket returns, and the car answers without restarting.
 - [ ] **306-4 — repeat both directions once.** Use Wi-Fi → BT → Wi-Fi and then
-      BT → Wi-Fi → BT with drive commands neutral. Record any reset or missing
-      radio before power-cycling.
+      BT → Wi-Fi → BT with drive commands neutral. Record `link_owner`,
+      `link_cap`, reset reason, and crash count; do not power-cycle before
+      recording a failed handoff.
 - [ ] **306-5 — power fault cleared before motion.** Measure ESP32, servo, and
       motor supply under load; only after the rails are stable test steering,
       then motors with the wheels raised. Record reset reason/crash count after
@@ -131,12 +135,11 @@
 > S-11/S-12/S-14/S-15 fixes. Each row names the snag it proves. Nothing here is
 > device-verified (F-61); record the observed values beside the tick.
 
-- [ ] **U-130-1 — ⭐ a second link is admitted after the app closes (S-04).**
-      Open the car's page over Wi-Fi and drive once, then close the app fully
-      (do NOT power-cycle the car). Connect over Bluetooth within the 4 s
-      `LINK_OWNER_HOLD_MS`: the car accepts it, the OLED switches to the BT link,
-      and `LINKCAP` is not 0. Then close BT and reconnect over Wi-Fi. Both
-      directions must work on one boot.
+- [ ] **U-130-1 — ⭐ the app switches methods without closing or rebooting.**
+      Open the car's page over Wi-Fi, then select Bluetooth in the same app.
+      The incumbent Wi-Fi socket closes before the SPP dial; the car accepts BT
+      and the OLED switches to the BT link. `LINKCAP=0` while Wi-Fi owns the car
+      must not disable the Bluetooth choice. Repeat BT → Wi-Fi on the same boot.
 - [ ] **U-130-2 — ⭐ Bluetooth advertising survives a fresh boot (S-08).**
       Fresh boot with no phone associated to the car's own hotspot: pair and
       connect over Bluetooth. If it refuses, capture the serial `[BT] controller
@@ -146,8 +149,9 @@
 - [ ] **U-130-3 — the last two OLED rows follow the live link (S-01).**
       Idle: rows 3–4 keep alternating Wi-Fi / Bluetooth. Connect BT only: row 3
       reads `Bluetooth : 2WD1M Car`, row 4 `Type : SPP`, and it stops blinking.
-      Wi-Fi only: `WiFi : <ssid>` / `IP : <ip>`. Both: `BT + WiFi connected` /
-      `IP : <ip>`. Disconnect: the idle rotation returns.
+      Wi-Fi only: `WiFi : <ssid>` / `IP : <ip>`. The exclusive owner is shown
+      steadily; do not expect both links to display as connected at once.
+      Disconnect: the idle rotation returns.
 - [ ] **U-130-4 — boot names the saved router, not the own hotspot (S-02).**
       With a router saved and autojoin on, power-cycle: during the join the OLED
       shows `WiFi : <saved ssid>` / `IP : joining...`, and only shows the own
@@ -202,35 +206,32 @@
       `BT=ON`, and the saved `PAGE=ON|OFF` value; toggling the page through
       Bluetooth must return the same value in the reply and following STATE.
       Turn Wi-Fi ON and verify the remembered page choice is honored by HTTP.
-- [ ] **U-126-2 — enabled dual-link boot is safe and persistent.** With both
-      toggles ON and adequate free heap, verify Bluetooth and Wi-Fi remain
-      available together. If boot heap is below the admission floor, verify the
-      first link stays usable, `LINKCAP=0` is reported, and the second link is
-      not raised until capacity recovers; confirm there is no reset.
+- [ ] **U-126-2 — both methods are offered while idle, one owns at a time.**
+      With both toggles ON, verify both methods are available before a client
+      connects. Connect one method and confirm the sibling is parked; disconnect
+      and confirm both are offered again without a reset. `LINKCAP=0` is
+      diagnostic while parked and must not strand the app's method switch.
 
 ## 2026-10-25 round — U-125: the second-link verdict follows live heap (flash **1.3.19** — DEVICE VERIFY PENDING)
 
-> **Source-level only (F-61).** The 1.3.19 firmware now reports `LINKCAP=0`
+> **Historical source-level round (F-61).** The 1.3.19 firmware reports `LINKCAP=0`
 > when both transports are enabled and free heap is below the existing
 > 32,000-byte admission floor, even if both transport services started. This
 > addresses the measured ~21.7 kB remaining with the Bluetooth stack running.
-> The app must leave the first link usable and explain why it will not offer a
-> second link; this is admission control, not a promise that low heap cannot
-> arise for other reasons.
+> U-129's exclusive-ownership policy supersedes the former UI rule that disabled
+> the alternate method. `LINKCAP` remains diagnostic; the app attempts an
+> explicit handoff and reports an honest connection failure if the target radio
+> cannot start.
 
-- [ ] **U-125-1 — first link remains usable; a second link is honestly refused
-      under the floor.** Flash 1.3.19 and connect one method. Confirm the car
-      still responds to controls. When `/status` reports `link_cap:0` (or
-      STATE reports `;LINKCAP=0`), verify the app disables only the other
-      method and explains the low-memory one-link limit and safe next step.
-      Confirm `crash_count` does not increase and the incumbent method remains
-      usable.
-- [ ] **U-125-2 — capacity returns when the heap recovers.** Turn off the
-      unused transport in the car settings, or otherwise restore free heap
-      above 32,000 bytes. Confirm `LINKCAP=1`; with one transport disabled,
-      the first method remains available. On a healthy heap with both
-      transports enabled, confirm the second method is offered only when the
-      reported verdict is `1`.
+- [ ] **U-125-1 — a parked radio is available after handoff.** Connect one
+      method and record `link_cap`; use the app to select the alternate method.
+      Confirm the incumbent closes first and the alternate is attempted even
+      when the live report was `0`. No reset; record any honest target-start
+      failure and verify the app does not claim success.
+- [ ] **U-125-2 — low heap remains a firmware safety condition.** If capacity is
+      genuinely below the admission floor, confirm a rejected radio start does
+      not reset the car or mark a dead link connected. After resources recover,
+      reconnect without a power cycle.
 
 ## 2026-10-25 round — U-124 ⑫: the off-page response stops being a white screen (flash **1.3.18** — DEVICE VERIFY PENDING)
 
@@ -343,6 +344,10 @@ U-118-1..4, U-119-1 (webpage truth, the deck's reset-record removal, the
 "This phone" row, the cleansing regression pass).
 
 ## 2026-10-17 round — the six-item round (U-116 series, flash **1.3.13** — DEVICE VERIFY PENDING)
+
+> Historical dual-link acceptance. U-129 later set the car to one live owner at
+> a time; do not run U-116-10..12 as current acceptance. Use U-144 / 306-2..4
+> for current app switching.
 
 > **Nothing below is device-verified** (F-61). Car gates at the commits named in
 > `TRACKS/PLAN-2026-10-17-multiconnect-logs-connectivity.md`: syntax **9/9** ·
@@ -486,6 +491,10 @@ owner's — the order and capture commands are in `TRACKS/RUNSHEET.md`.
   `%LOCALAPPDATA%\Arduino15` (esp32 core **3.3.12**). Fix: pass
   `--config-file` to a file whose `directories.data` is
   `C:\Users\caspe\AppData\Local\Arduino15`.
+
+> Historical 1.3.12 dual-link rows below are retained as test history only.
+> U-129's exclusive-ownership behavior is the current requirement; use U-144 /
+> 306-2..4 for method-switch acceptance.
 
 - [ ] **U-113-8 — ⭐ P4 acceptance: both links live, the heap holds (issue 6).**
       Pair BT, join `2WD1MCar_WiFi`, open the page, drive over both links —
