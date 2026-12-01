@@ -26,9 +26,10 @@
 
 > Written 2026-11-27 from the owner's bench report *"bluetooth pairs but doesn't
 > connect, the wi-fi shows the network but doesn't connect"*. Source-traced
-> against this repo's `main`; nothing below is device-verified (F-61). Remember
-> the version change wipes the saved router, so the first boot after the flash is
-> AP-only by design — re-add the router afterwards (RUNSHEET Step 5).
+> against this repo's `main`; nothing below is device-verified (F-61). A version
+> change no longer wipes the saved router (3.0.1, invariant 19): the first boot after
+> this flash returns to the last used network. Use `FACTORY;RESET` if a clean slate is
+> wanted.
 
 - [ ] **U-142-1 — ⭐ Bluetooth pairs AND connects, then drives.** Pair the phone,
       open the app, connect over Bluetooth and drive. The old failure was a pair
@@ -802,6 +803,10 @@ owner's — the order and capture commands are in `TRACKS/RUNSHEET.md`.
 > router but the car restarted with the old router that i was previously connected"* · *"the car is
 > stuck on one of the outside router and not even showing its own webpage"*. **Flash 1.3.0 first** —
 > the FIRST boot after this flash must come up with an EMPTY router registry (the `[FIRST-BOOT]` line).
+
+> **SUPERSEDED 2026-12-01 (invariant 19):** a flash no longer erases the router registry, so the
+> `[FIRST-BOOT] ... erased` line below is gone. Keep U-98-3 (boot returns to the last-switched
+> router) as the live row; for a clean slate now, run `FACTORY;RESET` and re-add the router.
 
 - [ ] **U-98-1 — the first boot after a flash is clean.** Right after flashing 1.3.0 the serial shows
       `[FIRST-BOOT] firmware 1.3.0 is a fresh install - saved router/config NVS erased`. The saved

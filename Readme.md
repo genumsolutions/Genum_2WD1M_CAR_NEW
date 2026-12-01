@@ -90,8 +90,9 @@ gitignored, never committed; the sketch compiles without it).
   router when auto-join is ON) and U-144 (residue cleanup). Build measured with the local
   `arduino-cli` (core 3.3.12, huge_app): **1,834,590 B (58%) flash / 79,428 B (24%) RAM**;
   the CI pin is core 4.0.0, so that figure still needs a 4.0.0 run. **Not flashed yet**
-  (F-61) — and the version change means the first boot wipes the saved routers and
-  transport toggles and comes up AP-only; re-add the router on the bench (RUNSHEET Step 5).
+  (F-61). Since 3.0.1 a version change no longer wipes the saved routers or the transport
+  settings (invariant 19): the car returns to its last used network after a flash, and
+  `FACTORY;RESET` is the only wipe.
   The 2WD1M "Bluetooth pairs but never connects" root cause is still **open** (T2): it needs
   the serial boot log, the `/status` `;WIFI=`/`;BT=` report and a `FACTORY;RESET` over serial
   to rule out stale NVS from the donor board. Full notes: `TRACKS/CHANGELOG.md`.
