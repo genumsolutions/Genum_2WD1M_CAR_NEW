@@ -20,6 +20,20 @@ one-line dump was not. `Config.h:10` remains the source of truth for the value.
 > the U-98 "a flash starts clean" ruling, not a defect — re-add the router on the bench
 > (RUNSHEET Step 5).
 
+## 3.0.5 (2026-12-02) — bench-confirmed boot image
+
+- Version marker only; no firmware behavior changed from 3.0.4. This build makes the
+  flashed image identifiable on the OLED and in `/status`.
+- Clean build on ESP32 Arduino core 4.0.0, Huge APP: **1,902,654 B (60%) flash /
+  81,456 B (24%) RAM**.
+- Flashed only the application region at `0x10000` on the 2WD1M ESP32-D0WDQ6
+  (`08:f9:e0:e3:75:58`); esptool verified the written hash. NVS was not erased by
+  this upload.
+- Post-flash serial boot reported `POWER_ON`, crash count 0, Wi-Fi AP
+  `2WD1MCar_WiFi` at `192.168.245.1`, and Bluetooth `2WD1M Car` started.
+- Phone-side `/status`, OLED version confirmation, and BT/Wi-Fi connection switching
+  remain unverified; this is not full device acceptance.
+
 ## 3.0.1 (2026-12-01) — link ownership: honest liveness, immediate reopen, remembered network
 
 - **Bluetooth liveness (the 2026-12-01 bench blocker).** `connected()` proved the link only through
