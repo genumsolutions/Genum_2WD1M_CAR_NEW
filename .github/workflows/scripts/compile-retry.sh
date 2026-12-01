@@ -13,12 +13,19 @@ set -euo pipefail
 # workflow passes it as an env block, same as the compile-sketches action used to).
 
 PLATFORM_DESC="${CI_ESP32_PIN}"
-MAX_ATTEMPTS=2
-SLEEP=12
+MAX_ATTEMPTS=5
+BASE_SLEEP=12
+CURL_RETRIES=3
+CURL_BACKOFF=4
 
 attempt=1
 while : ; do
   echo "::group::platform install (attempt ${attempt}/${MAX_ATTEMPTS})"
+  if curl --retry $CURL_RETRIES --retry-delay $CURL_BACKOFF --retry-connrefused --location --fail --silent --show-error --output /dev/null "https://espressif.github.io/arduino-esp32/package_esp32_index.json"; then
+    echo "::notice::Espressif index reachable — running arduino-cli core install"
+  else
+    echo "::warning::Espressif index not reachable on attempt ${attempt} — will retry the whole install"
+  fi
   if arduino-cli core install --additional-urls "https://espressif.github.io/arduino-esp32/package_esp32_index.json" $PLATFORM_DESC; then
     echo "::endgroup::platform install — success"
     break
@@ -30,6 +37,7 @@ while : ; do
     exit $rc
   fi
   attempt=$(( attempt + 1 ))
-  echo "::warning::platform install attempt ${attempt}/$MAX_ATTEMPTS — backing off ${SLEEP}s"
-  sleep $SLEEP
+  backoff=$(( BASE_SLEEP * attempt ))
+  echo "::warning::platform install attempt ${attempt}/$MAX_ATTEMPTS — backing off ${backoff}s"
+  sleep $backoff
 done
