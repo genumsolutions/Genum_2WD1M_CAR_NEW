@@ -20,6 +20,27 @@ one-line dump was not. `Config.h:10` remains the source of truth for the value.
 > the U-98 "a flash starts clean" ruling, not a defect — re-add the router on the bench
 > (RUNSHEET Step 5).
 
+## 3.0.1 (2026-12-01) — link ownership: honest liveness, immediate reopen, remembered network
+
+- **Bluetooth liveness (the 2026-12-01 bench blocker).** `connected()` proved the link only through
+  a successful write, and the timeout was armed by that same write — so an SPP socket that attached
+  and then accepted nothing reported connected for the whole uptime. The car therefore showed a
+  live Bluetooth link, tore down its own hotspot (`suspendAP()`), pinned `LINKCAP` at 0 and never
+  fired the BT hard-restart watchdog. The proof window now opens at attachment and is fed by a byte
+  in EITHER direction (`read()`/`readBytes()`/`write()`); no progress for `BT_SPP_STALL_MS` (6 s)
+  reports the socket down.
+- **A disconnect is visible to both sides.** The car sends one final STATE on the true loss edge,
+  before the held drive state is cleared, and `sendState()` now attempts both transports instead of
+  skipping the one whose `connected()` is already false — the old `else` branch read as a
+  notification while writing nothing.
+- **Both methods reopen immediately.** `LINK_OWNER_HOLD_MS` 4000 → 250 ms: the other method comes
+  back on the loss edge, not four seconds later.
+- **The remembered network survives a flash.** `wipeRoutersOnFreshFirmware()` is now
+  `markFirmwareVersion()`: it records `botcfg/fw_mark` and erases nothing. A version change no
+  longer boots AP-only; the car returns to its last used network, and `FACTORY;RESET` is the only
+  wipe. (The 3.0.0 label bump had wiped this car's router.)
+- Not flashed. Source + gates only (F-61).
+
 ## 3.0.0 (2026-11-29) — version release; all fixes from 2.0.2–2.0.6 in scope
 
 - This is the first **3.0.0** build of the 2WD1M car new firmware. It bundles every
