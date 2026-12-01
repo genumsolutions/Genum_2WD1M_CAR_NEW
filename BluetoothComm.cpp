@@ -319,6 +319,15 @@ bool BluetoothComm::connected() {
   return !sppWedged();
 }
 
+void BluetoothComm::markClientDropped() {
+  TRANSPORT_POWER_ENTER_CRITICAL();
+  attached_ = false;
+  txSinceAttach_ = false;
+  lastProgressMs_ = millis();
+  TRANSPORT_POWER_EXIT_CRITICAL();
+  Serial.println("[LINK] Bluetooth app disconnect acknowledged");
+}
+
 // 2026-12-01: has this attachment stopped moving bytes in EITHER direction?
 //
 // The window opens when the client appears, not when the first write succeeds.
