@@ -805,6 +805,8 @@ void advanceRejoinStep();
   void stopMdns();
   bool mdnsRunning_;
 
+  void markClientDropped();
+
 private:
   void handleRoot();
   void handleMove(const char* cmd);

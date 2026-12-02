@@ -239,6 +239,12 @@ void setup() {
   modeManager.setSystemCommandHook([](const char* cmd) -> bool {
     if (strcmp(cmd, "LINK;DROP") == 0 || strcmp(cmd, "LINK;DROP;BT") == 0 ||
         strcmp(cmd, "LINK;DROP;WIFI") == 0) {
+      // Symmetrical teardown on BOTH transports: a LINK;DROP;WIFI must also clear
+      // the Bluetooth attached-verdict (so a second connect to BT after dropping
+      // Wi-Fi does not collide with stale BT state), and a LINK;DROP;BT must
+      // clear the Wi-Fi side. Without this the car can stay stuck in BT methods
+      // while the app shows "not connected" and no Wi-Fi details.
+      webServerComm.markClientDropped();
       btComm.markClientDropped();
       modeManager.onLinkLost();
       modeManager.queueReply("LINK;DROPPED");
