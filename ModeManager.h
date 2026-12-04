@@ -141,7 +141,13 @@ public:
   // context + immediate frame). Called from setup() AFTER webServerComm.init()
   // so a restored SERVER session can join WiFi from loop(); a fresh boot with
   // no saved state keeps the constructor defaults (BT / MIN_SPEED).
+  // Does not touch the servo: beginSteeringServo() does that after the radios
+  // settle, so servo inrush does not coincide with the AP+STA spike (3.0.7).
   void applyBootState();
+
+  // 3.0.7 boot power margin: attach + centre the steering servo at the quiet
+  // point in setup(), after Wi-Fi/Bluetooth bring-up.
+  void beginSteeringServo();
 
   // ---- Mode registry (D-2: extensible, data-driven) ----
   // One entry per mode: canonical token, display name, capability flags.

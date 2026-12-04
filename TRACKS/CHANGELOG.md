@@ -16,6 +16,29 @@ one-line dump was not. `Config.h:10` remains the source of truth for the value.
 > change preserves saved routers and transport toggles; use `FACTORY;RESET` only when
 > a deliberate clean slate is needed.
 
+## 3.0.7 — deferred servo/radio boot sequencing
+
+- **Boot power margin.** `applyBootState()` no longer attaches or centres the
+  steering servo. It still restores mode/speed/trim/limit and stops the motor
+  bridge. The new `ModeManager::beginSteeringServo()` runs from `setup()` after
+  Wi-Fi and Bluetooth bring-up, then the bridge follows 250 ms later. This stops
+  the servo's inrush from landing on the AP+STA current spike.
+- **Speed-ramp retarget fix (shared with 4WD4M).** `L298NControl::setSpeed()`
+  applies a sub-5% change directly when no ramp is in flight and only retargets
+  an in-flight ramp when the change is significant; repeated speed echoes no
+  longer restart a ramp and cause residue motion.
+- **First centre pulse now actually happens.** `SteeringServo::begin()` set
+  `attached_ = true` and called `center()`, but the redundant-write guard saw
+  `angle_ == 90` and returned without a pulse, so the servo was limp at boot and
+  its first real load landed on the first steering command. The attach path now
+  forces that first pulse at the deferred point.
+- **Safety unchanged:** steering commands before attach only cache an angle
+  (`driveAngle()` returns while unattached), and the motor bridge is still
+  unbegun, so nothing can move during the deferred window.
+- Firmware marker is 3.0.7. Local `arduino-cli` build passed on core 4.0.0 / Huge APP:
+  **1,835,546 B (58%) flash / 79,428 B (24%) RAM**, zero warnings. Not flashed
+  or bench-verified.
+
 ## 3.0.6 — reconnect admission and brownout investigation
 
 - **Repeat-connect gate corrected.** The loop used `webUp` (the server's running

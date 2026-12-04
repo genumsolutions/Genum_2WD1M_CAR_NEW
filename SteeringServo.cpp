@@ -55,6 +55,10 @@ bool SteeringServo::begin() {
   }
 
   attached_ = true;
+  // Force the first centre pulse. center() -> writeAngle(90) would otherwise
+  // early-return because angle_ already defaults to 90, leaving the servo limp
+  // and deferring its first real load to the first steer command.
+  angle_ = -1;
   center();  // power up centered (90) — car must never boot mid-turn
   Serial.println("[SERVO] Steering servo ready on D27 (LEDC 50Hz, 500-2500us)");
   return true;

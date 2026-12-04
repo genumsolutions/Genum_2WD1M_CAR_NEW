@@ -1017,6 +1017,8 @@ void ModeManager::flushModeSpeedPersistIfDue() {
 // is only usable after nvs_flash_init(), which the Arduino core performs
 // right before setup() — NOT at global-ctor time. Mirrors the
 // Genum_2WD1M_CAR / Genum_SELF_BALANCE_CAR reference.
+// 3.0.7: does NOT attach or energise the steering servo. beginSteeringServo()
+// runs later in setup(), once the Wi-Fi/BT bring-up has settled.
 void ModeManager::applyBootState() {
   uint8_t bootMode = 0xFF;
   uint16_t bootSpeed = 0xFFFF;
@@ -1054,8 +1056,7 @@ void ModeManager::applyBootState() {
   readyDisplayed_ = false;
   lastCommandTimeMs_ = nowFn_();
 
-  // R-20: real steering servo + persisted trim/steer limit.
-  steeringServo_.begin();
+  // R-20: persisted trim/steer limit (loaded before the servo attaches).
   {
     int16_t t = 0;
     if (loadDriveTrim(t)) { driveTrim_ = t; g_2wd1mHandler.setTrim(driveTrim_); }
@@ -1065,7 +1066,6 @@ void ModeManager::applyBootState() {
     if (loadSteerLimit(lim)) { g_steerLimit = lim; g_2wd1mHandler.setSteerLimit(g_steerLimit); }
     else { g_2wd1mHandler.setSteerLimit(g_steerLimit); }
   }
-  steeringServo_.center();
 
   // T-18 parity: push registry truth to the OLED (token + capability flags),
   // then one immediate frame so the restored mode renders on boot.
@@ -1081,6 +1081,14 @@ void ModeManager::applyBootState() {
   strncpy(lastOledStatus_, statusText_, STATUS_TEXT_LEN - 1);
   lastOledStatus_[STATUS_TEXT_LEN - 1] = '\0';
   lastOledMs_ = nowFn_();
+}
+
+// 3.0.7 boot power margin: attach + centre the servo only after the radios
+// have settled. commandSteering() before this point only caches an angle
+// (driveAngle() returns while unattached) and the bridge is still unbegun, so
+// an early command cannot pulse the servo or move the car.
+void ModeManager::beginSteeringServo() {
+  steeringServo_.begin();
 }
 
 void ModeManager::setNowProvider(NowFn nowFn) {

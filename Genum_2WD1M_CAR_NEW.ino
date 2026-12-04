@@ -329,9 +329,13 @@ void setup() {
   // when armed, and keeps the own hotspot available if the router is absent.
   if (wifiEnabledAtBoot) webServerComm.armBootAutoJoin();
   webServerComm.refreshExtraInfo();
-  // U-96: motors deferred to end of setup — the H-bridge is the biggest
-  // non-comms power load and the car is reachable before it loads.
-  delay(500);  // give the supply time to stabilize after WiFi+Bluetooth
+  // U-96 + 3.0.7 power budget: the servo and the H-bridge are both deferred
+  // past radio bring-up. The servo attaches after the Wi-Fi/BT spike settles,
+  // and the bridge waits for the servo's own inrush to settle. The car is
+  // reachable before either load is energised.
+  delay(200);  // let the Wi-Fi/BT radios settle before the servo loads the rail
+  modeManager.beginSteeringServo();
+  delay(250);  // let the servo centre pulse settle before the bridge loads
   motor.begin();
 
   lastMode = modeManager.getMode();
