@@ -30,6 +30,42 @@
       motor supply under load; only after the rails are stable test steering,
       then motors with the wheels raised. Record reset reason/crash count after
       each stage. Never disable brownout detection.
+- [ ] **306-6 — cold boot holds the servo at centre without a reset.** Power on with
+      `SERVO90` stored; the horn centres and rests quietly (no buzz), the boot
+      `reset reason` is not `BROWNOUT`, and `crash_count` does not climb. Record the
+      3.3 V/5 V rails during the first 2 s (see 306-5).
+- [ ] **306-7 — signed speed drives both directions and ramps.** `SPD120` forward,
+      `SPD-120` reverse, `SPD0` stop. The echoed magnitude matches the sent value,
+      direction follows the sign, the 250 ms soft-start is visible, and no reset
+      occurs. Record `crash_count` after each command.
+- [ ] **306-8 — full duty is sustainable.** `SPD255` forward and reverse for 10 s
+      each with the wheels raised. No reset, no brownout, and the L298N is not
+      excessively hot. Record rails under load.
+- [ ] **306-9 — the servo sweeps its full allowed range at standstill.** Step
+      `SERVO0` → `SERVO180` in 10° steps (clamped by the steer limit); both ends are
+      reachable, the horn does not bind, and no reset occurs.
+- [ ] **306-10 — ⭐ combined steering + throttle is the reported failure.** With the
+      wheels raised, hold `SPD150` and alternate `SERVO<centre−limit>` /
+      `SERVO<centre+limit>` five times. No reset; rails stay in band. Repeat on the
+      ground only after this passes raised. This reproduces "restart when steering
+      was used and the motor moved once".
+- [ ] **306-11 — trim moves the horn and survives a power cycle.** `TRIM5`, confirm
+      `;TRIM=5` and a visible off-centre rest, power-cycle, reconnect; still 5, no
+      reset. `TRIPRESET` clears counters and leaves trim alone.
+- [ ] **306-12 — the steer limit clamps and persists.** `STEER30`, power-cycle,
+      `SERVO170` travels only to centre+30; `STEER200`/`STEER0` clamp to 10..60 with
+      no NACK, and no reset occurs.
+- [ ] **306-13 — failsafe stops the motors; record the servo.** Drive with steering
+      held, send nothing for >2 s: motors stop, OLED reads `Failsafe Stop`,
+      `crash_count` unchanged. Record whether the servo recentres or holds
+      (U-128-5); either is the finding.
+- [ ] **306-14 — reversal dead-time holds under load.** Alternate `SPD200` forward /
+      reverse repeatedly; the 60 ms zero-duty pause is visible, no thump, no
+      brownout/restart. Record `crash_count`.
+
+> 306-6..306-14 are executable only after the 306-5 rail gate passes. The full
+> diagnosis, measurement points, pass bands and hardware remediation are in
+> `../../organize/todo/2026-12-04-2wd-brownout-and-motion.md`.
 
 ## 2026-11-27 round — U-143: reset restores the webpage setting; boot row respects AUTOJOIN (flash **2.0.6** — DEVICE VERIFY PENDING)
 

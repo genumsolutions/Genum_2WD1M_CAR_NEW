@@ -1,5 +1,43 @@
 # TODO — Genum_2WD1M_CAR_NEW
 
+## 2026-12-05 deferred servo/radio boot sequencing — SOURCE ONLY (bench pending)
+
+Implements the boot power-margin option from the 2026-12-04 diagnosis. Firmware
+marker 3.0.7.
+
+- `applyBootState()` no longer attaches or centres the steering servo; it still
+  restores mode/speed/trim/limit and stops the bridge.
+- New `ModeManager::beginSteeringServo()` runs after Wi-Fi/BT bring-up; the motor
+  bridge follows 250 ms later (setup now: radios → 200 ms → servo → 250 ms → motor).
+- `SteeringServo::begin()` forces the first centre pulse; the old redundant-write
+  guard swallowed it (`angle_` already 90), so the servo was limp at boot and its
+  first load landed on the first steer command.
+- Local build passed (core 4.0.0 / Huge APP: 1,835,546 B flash / 79,428 B RAM,
+  zero warnings); contract and syntax gates pass. Not flashed or bench-verified —
+  run the 306-5 rail gate before driving. Device acceptance for 3.0.6 is still pending.
+
+## 2026-12-04 brownout + motor/steering — DEVICE (source diagnosis done; bench blocked)
+
+Source diagnosis and the executable bench rows live in
+`../../organize/todo/2026-12-04-2wd-brownout-and-motion.md`; rows 306-6..306-14 in
+`DEVICE-TESTS.md` now cover motor/steering motion. Firmware contract and webpage-JS
+gates pass on the current tree (`0` failures).
+
+- No serial port was present on the diagnosis machine, so no rail was measured and no
+  motor/steering command was sent. Nothing here is device-verified (F-61).
+- Boot order source fact: `applyBootState()` energises and centres the steering servo
+  immediately before the Wi-Fi AP+STA bring-up, with no settle delay. The motor bridge
+  is deferred 500 ms, but the servo is not.
+- Motion path source fact: every `SPD`/`SERVO`/`S` applies steering first, then the
+  motor ramp; the reported reset happens where servo current and motor inrush overlap.
+- The flight brownout detector is already at the most tolerant level (`SEL_0`, ~2.43 V)
+  and there is no battery-divider low-voltage stop (`VOLTAGE_MONITOR_PIN` unwired), so
+  the firmware cannot see a sagging pack.
+- Working tree note: both car trees carry an uncommitted `L298NControl.cpp` change.
+  Decide commit/stash before flashing, or the bench binary will not match a commit.
+- Do not steer or drive until the 306-5 rail gate passes; never disable brownout
+  detection.
+
 ## 2026-12-01 bench round — DEVICE (3.0.6 flashed, acceptance pending)
 
 Owner flashed 3.0.0 on both cars and saw no change; that is correct — since the tree restore the
