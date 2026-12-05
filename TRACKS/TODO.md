@@ -33,8 +33,10 @@ gates pass on the current tree (`0` failures).
 - The flight brownout detector is already at the most tolerant level (`SEL_0`, ~2.43 V)
   and there is no battery-divider low-voltage stop (`VOLTAGE_MONITOR_PIN` unwired), so
   the firmware cannot see a sagging pack.
-- Working tree note: both car trees carry an uncommitted `L298NControl.cpp` change.
-  Decide commit/stash before flashing, or the bench binary will not match a commit.
+- Working tree note (updated 2026-12-05): both trees are clean. The `L298NControl.cpp`
+  ramp-retarget change is committed (2WD1M `9ef259f`, 4WD4M `6f3dd0d`). What is stale is
+  the `.build/` image: it was built on 2026-12-02, before 3.0.7, so rebuild from HEAD and
+  record the new hashes before flashing — `../../organize/todo/2026-12-04-2wd-brownout-and-motion.md` §7.
 - Do not steer or drive until the 306-5 rail gate passes; never disable brownout
   detection.
 
