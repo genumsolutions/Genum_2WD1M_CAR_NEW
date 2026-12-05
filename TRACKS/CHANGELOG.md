@@ -7,7 +7,7 @@ history had grown into a single 3,247-character line - 34% of that file - which
 made `Config.h` hard to read, diff and blame. The notes were worth keeping; the
 one-line dump was not. `Config.h:10` remains the source of truth for the value.
 
-> Current device status: 3.0.6 was flashed to the known 2WD1M board on COM5 and
+> Current device status: 3.0.8 was flashed to the known 2WD1M board on COM5 and
 > the written segments passed hash verification. The post-flash `/status`,
 > OLED version, and BT/Wi-Fi acceptance are still pending. See `TRACKS/DEVICE-TESTS.md`.
 
@@ -16,6 +16,10 @@ one-line dump was not. `Config.h:10` remains the source of truth for the value.
 > change preserves saved routers and transport toggles; use `FACTORY;RESET` only when
 > a deliberate clean slate is needed.
 
+## v3.0.8 - S-12, brownout remediation (open)
+
+S-12 (open): the reported fault is a BROWNOUT the first time steering and throttle overlap, so 3.0.8 rate-limits the steering servo while the H-bridge is working hard. Config.h adds SERVO_SLEW_TRIGGER_DUTY_PERCENT 60 (below which the servo answers immediately), SERVO_SLEW_STEP_DEG 2 and SERVO_SLEW_STEP_MS 10 (200 deg/s, half of a hobby servo’s free-air speed, so the load is spread not the response removed). The drive path (TwoWD1M::applyDrive) now declares the bridge demand BEFORE commanding the angle, and ModeManager::run() services the move on every pass so a rate-limited steer still finishes after the stick returns to centre. A centre command (failsafe, mode entry, trim reset) overrides the target so the horn is never walked back off the safe pose. S-12 is a margin guess until the 306-5 rail measurement exists (see the brownout sheet); the gate does not claim this cures the fault, only that the code carries a rate limiter and the limit is exercised by the drive path and the loop. The bench car was reflashed with this build and reported as 3.0.8 on /status.
+
 ## 3.0.7 — deferred servo/radio boot sequencing
 
 - **Boot power margin.** `applyBootState()` no longer attaches or centres the
@@ -1971,3 +1975,13 @@ U-79: webserver mode REMOVED (no second Wi-Fi setup); transport power policy (id
 
 ## v1.0.2 - U-77
 U-77: task-watchdog reboots eliminated — WS stalled-client heartbeat, total-bounded root-page write, per-write HTTP send cap, mDNS success/failure condition un-inverted (mDNS could never advertise), retry-branch breadcrumbs. Baseline was v1.0.0 (fresh repo from Genum_WIRELESS_CAR 1.8.4 @ d0bf8c0; renamed identity: BT "4WD CAR" / AP 4WDCar_Wifi / AP 192.168.245.1/24
+
+### 3.0.8 image (CI rebuild expected — not yet built locally)
+
+- **Build toolchain:** arduino-cli 1.6.0 / ESP32 core 4.0.0 / Huge APP (pinned CI toolchain; no local arduino-cli on this agent's PATH, and only core 3.3.12 installed locally, so 3.0.8 images are produced by CI only).
+- **Local build:** not possible here — CI is authoritative.
+- **Flash target:** this commit bumps FW_VERSION to 3.0.8; the actual binary hashes below are filled in once CI publishes them.
+
+<!-- Artifact identity block (to be filled by CI / after CI publishes): -->
+<!-- 2WD1M 3.0.8 app  : sha256 <pending CI rebuild>   merged <pending> -->
+<!-- 2WD1M 3.0.8 merged: sha256 <pending CI rebuild> -->

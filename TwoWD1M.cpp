@@ -101,6 +101,20 @@ bool TwoWD1M::handleCommand(const char* cmdBuf, MotorControl* motor, uint16_t &s
 void TwoWD1M::applyDrive(MotorControl* motor, ModeManager* modeMgr) const {
   if (!motor || !modeMgr) return;
 
+  // Throttle: fixed setting. The magnitude is the PWM speed (already clamped
+  // into MIN..MAX by the sender); zero (or a 'stop') means motor stop.
+  uint16_t mag = 0;
+  if (speed_ != 0) {
+    mag = static_cast<uint16_t>(abs(speed_));
+    if (mag < static_cast<uint16_t>(MIN_SPEED)) mag = MIN_SPEED;
+    if (mag > static_cast<uint16_t>(MAX_SPEED)) mag = MAX_SPEED;
+  }
+
+  // 3.0.8 power budget: declare the bridge demand BEFORE the angle, so the
+  // servo's rate limit is armed for exactly the commands that overlap the
+  // motor ramp. Reversing these two lines silently disables the limit.
+  modeMgr->setMotorDemandPercent(mag);
+
   // Steering: clamp the commanded angle to ±steerLimit around 90, apply the
   // trim offset (trim + = car pulls LEFT, so the center moves toward smaller
   // servo values — R-19 semantics kept), then drive the REAL servo (D27).
@@ -109,17 +123,11 @@ void TwoWD1M::applyDrive(MotorControl* motor, ModeManager* modeMgr) const {
   if (deviation < -steerLimit_) deviation = -steerLimit_;
   modeMgr->commandSteering(90 + deviation - trim_);
 
-  // Throttle: fixed setting. The magnitude is the PWM speed (already clamped
-  // into MIN..MAX by the sender); zero (or a 'stop') means motor stop.
-  if (speed_ == 0) {
+  if (mag == 0) {
     motor->drive(Action::STOP, 0);
     modeMgr->setStatusText("Stopped");
     return;
   }
-
-  uint16_t mag = static_cast<uint16_t>(abs(speed_));
-  if (mag < static_cast<uint16_t>(MIN_SPEED)) mag = MIN_SPEED;
-  if (mag > static_cast<uint16_t>(MAX_SPEED)) mag = MAX_SPEED;
 
   if (speed_ > 0) {
     motor->drive(Action::FORWARD, mag);

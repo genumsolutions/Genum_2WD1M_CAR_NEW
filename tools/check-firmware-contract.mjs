@@ -1582,6 +1582,88 @@ if (!wfPin) {
   pass("core-pin", `CI and the syntax gate both build core ${wfPin}`);
 }
 
+// ---- 3.0.8 servo slew limit ------------------------------------------------
+// The brownout lands where steering and throttle overlap, so 3.0.8 rate-limits
+// the horn while the H-bridge is working hard. Four things must hold together or
+// the limit is decoration: sane tunables, a servo that honours them, a drive path
+// that reports the demand BEFORE it commands an angle, and a loop that services
+// the move so it still finishes.
+const servoCode = code(raw("SteeringServo.cpp"));
+const slewedDrive = body(servoCode, "void SteeringServo::driveAngle");
+const slewedService = body(servoCode, "void SteeringServo::service");
+const slewWrite = body(servoCode, "void SteeringServo::writeAngle");
+const applyBody = body(code(raw("TwoWD1M.cpp")), "void TwoWD1M::applyDrive");
+const slewRunBody = body(code(raw("ModeManager.cpp")), "void ModeManager::run");
+
+const triggerDef = /SERVO_SLEW_TRIGGER_DUTY_PERCENT\s*=\s*(\d+)/.exec(cfg);
+const stepDef = /SERVO_SLEW_STEP_DEG\s*=\s*(\d+)/.exec(cfg);
+const periodDef = /SERVO_SLEW_STEP_MS\s*=\s*(\d+)/.exec(cfg);
+
+if (!triggerDef || !stepDef || !periodDef) {
+  fail("servo-slew-config",
+    "Config.h must define SERVO_SLEW_TRIGGER_DUTY_PERCENT, SERVO_SLEW_STEP_DEG and SERVO_SLEW_STEP_MS - without them the limit has no rate to enforce");
+} else {
+  const trigger = Number(triggerDef[1]);
+  const step = Number(stepDef[1]);
+  const period = Number(periodDef[1]);
+  const degPerSec = Math.round((step * 1000) / period);
+  if (trigger < 20 || trigger > 95) {
+    fail("servo-slew-config", `trigger ${trigger}% sits outside 20..95: a lower value never fires at driving speed, a higher one limits only full throttle`);
+  } else if (step < 1 || step > 10) {
+    fail("servo-slew-config", `step ${step} deg sits outside 1..10: a bigger step is not a limit at all`);
+  } else if (period < 5 || period > 30) {
+    fail("servo-slew-config", `period ${period} ms sits outside 5..30: faster than the loop services it, or slower than a driver notices`);
+  } else if (degPerSec < 60 || degPerSec > 400) {
+    fail("servo-slew-config", `${degPerSec} deg/s sits outside 60..400: below 60 the car steers as if the linkage is stuck, above 400 the servo is not being limited (a hobby servo tops out near 400 deg/s)`);
+  } else {
+    pass("servo-slew-config", `limit engages at ${trigger}% duty, ${step} deg every ${period} ms (${degPerSec} deg/s)`);
+  }
+}
+
+if (!slewedDrive || !slewedService || !slewWrite) {
+  fail("servo-slew-path",
+    "SteeringServo must keep writeAngle/driveAngle/service - the gate reads their bodies, and a rename must not silently drop the limit");
+} else if (!/SERVO_SLEW_TRIGGER_DUTY_PERCENT/.test(slewedDrive)) {
+  fail("servo-slew-path",
+    "driveAngle ignores SERVO_SLEW_TRIGGER_DUTY_PERCENT: every command is applied instantly, so the limit exists only in Config.h");
+} else if (!/service\s*\(\s*\)/.test(slewedDrive)) {
+  fail("servo-slew-path",
+    "driveAngle never hands an over-threshold command to service(), so a full-lock steer still lands as one pulse");
+} else if (!/SERVO_SLEW_STEP_DEG/.test(slewedService) || !/SERVO_SLEW_STEP_MS/.test(slewedService)) {
+  fail("servo-slew-path",
+    "service() does not use SERVO_SLEW_STEP_DEG / SERVO_SLEW_STEP_MS - it cannot be the rate limiter it is named for");
+} else if (!/target_/.test(slewWrite)) {
+  fail("servo-slew-path",
+    "writeAngle (centre, failsafe, mode entry) does not set target_ - a pending slew would drag the horn back off the safe pose");
+} else {
+  pass("servo-slew-path",
+    "driveAngle defers while the bridge is loaded, service() steps at the configured rate, and a centre command overrides the target");
+}
+
+if (!applyBody) {
+  fail("servo-slew-order", "TwoWD1M::applyDrive not found - the demand/angle order cannot be checked");
+} else {
+  const demandAt = applyBody.indexOf("setMotorDemandPercent");
+  const steerAt = applyBody.indexOf("commandSteering");
+  if (demandAt < 0) {
+    fail("servo-slew-order", "applyDrive never reports the bridge demand, so the servo never knows to slow down");
+  } else if (steerAt < 0) {
+    fail("servo-slew-order", "applyDrive no longer commands steering");
+  } else if (demandAt > steerAt) {
+    fail("servo-slew-order",
+      "applyDrive commands the angle before declaring the demand - the limit is not armed for the very command that overlaps the motor ramp");
+  } else {
+    pass("servo-slew-order", "applyDrive declares the bridge demand before commanding the angle");
+  }
+}
+
+if (!slewRunBody || !/serviceSteering\s*\(\s*\)/.test(runBody)) {
+  fail("servo-slew-serviced",
+    "ModeManager::run() does not call serviceSteering(): a rate-limited move would stop halfway and the horn would freeze mid-turn");
+} else {
+  pass("servo-slew-serviced", "run() services the steering move on every loop pass");
+}
+
 // The one thing this gate cannot check is the thing that matters most: that a
 // real car answers. That is the owner's bench, not a laptop.
 console.log("\nfirmware-contract: source checks only - no radio was touched, no car was asked.");

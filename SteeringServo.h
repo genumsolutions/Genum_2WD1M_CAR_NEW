@@ -32,14 +32,31 @@ public:
   void writeAngle(int angle);
   void driveAngle(int angle);
 
+  // 3.0.8: the bridge's current demand, 0..100 %. `driveAngle()` applies a
+  // command instantly while this is below SERVO_SLEW_TRIGGER_DUTY_PERCENT and
+  // leaves it to service() above it, so a full-lock steer at speed cannot land
+  // on the same rail spike as the motor ramp.
+  void setMotorDuty(uint8_t dutyPercent);
+
+  // 3.0.8: advance a rate-limited move toward its target. Non-blocking; safe to
+  // call every loop pass (ModeManager::run() does). At low motor demand it
+  // applies the target at once, so a stop or a trim change is never delayed.
+  void service();
+
   // Snap back to center (trim/limit changes, failsafe, mode entry).
   void center() { writeAngle(90); }
 
   // Last commanded angle (cached, not measured).
   int angle() const { return angle_; }
 
+  // Angle the servo is walking toward (equals angle() when settled).
+  int target() const { return target_; }
+
 private:
-  int angle_ = 90;   // commanded angle 0..180 (center 90)
+  int angle_ = 90;    // commanded angle 0..180 (center 90)
+  int target_ = 90;   // requested angle; the horn walks to it when rate-limited
+  uint8_t motorDutyPercent_ = 0;  // 0..100, the bridge's demand
+  uint32_t lastSlewMs_ = 0;       // last rate-limited step (millis)
   bool attached_ = false;
 
   // Shared LEDC duty update for writeAngle()/driveAngle() (no clamping/snap

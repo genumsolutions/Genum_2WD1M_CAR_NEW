@@ -868,6 +868,11 @@ void ModeManager::run() {
   // command drain below nor the failsafe read is delayed by a ramp.
   if (motor_) motor_->update();
 
+  // 3.0.8: walk any rate-limited steering toward its target. Serviced on every
+  // pass, not just on a command, so the horn still finishes its move after the
+  // stick returns to centre — and at low motor demand this applies at once.
+  serviceSteering();
+
   // Single command path (F-20b): both channels go through handleCommand().
   if (auxComm_ != nullptr && auxComm_->available()) {
     size_t n = readLineFromComm(auxComm_, cmdBuf, sizeof(cmdBuf), 20);

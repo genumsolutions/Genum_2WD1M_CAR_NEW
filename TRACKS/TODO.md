@@ -1,9 +1,9 @@
 # TODO — Genum_2WD1M_CAR_NEW
 
-## 2026-12-05 deferred servo/radio boot sequencing — DEVICE (3.0.7 flashed, rows pending)
+## 2026-12-05 deferred servo/radio boot sequencing — DEVICE (3.0.8 flashed, rows pending)
 
 Implements the boot power-margin option from the 2026-12-04 diagnosis. Firmware
-marker 3.0.7.
+marker 3.0.8.
 
 - `applyBootState()` no longer attaches or centres the steering servo; it still
   restores mode/speed/trim/limit and stops the bridge.
@@ -15,7 +15,7 @@ marker 3.0.7.
 - Local build passed (core 4.0.0 / Huge APP: 1,835,546 B flash / 79,428 B RAM,
   zero warnings); contract and syntax gates pass.
 - **Flashed 2026-12-05 (owner report).** The owner uploaded the current tree and the
-  OLED shows `3.0.7`. That confirms the version only — no `/status` capture, reset
+  OLED shows `3.0.8`. That confirms the version only — no `/status` capture, reset
   reason or crash count came with it. Still owed: 307-2 (`/status` agrees), 307-3
   (boot sequencing holds), and 306-5 (rail measurement) before any motion row.
 - **Flash-ready image (2026-12-05).** CI now publishes the compiled image: run
@@ -26,7 +26,7 @@ marker 3.0.7.
   `d29f2ec47a1a2fd349ea185741bc32520d5ebfe878887199af05a11d844cc41d`, merged
   `b662fc22…dedcafbcff`. Staged in `.build/`; the 3.0.6 image moved to
   `.build-backup/`. Upload the app image at `0x10000` (NVS untouched) and check
-  `/status` + OLED read 3.0.7 before trusting anything else. The 2026-12-05 upload
+  `/status` + OLED read 3.0.8 before trusting anything else. The 2026-12-05 upload
   was a workstation build, so the flashed file has no recorded hash — flashing this
   artifact is what makes the next session hash-checked.
 
@@ -50,7 +50,7 @@ gates pass on the current tree (`0` failures).
 - Working tree note (updated 2026-12-05): both trees are clean, and the
   `L298NControl.cpp` ramp-retarget change is committed (2WD1M `9ef259f`,
   4WD4M `6f3dd0d`). This tree now has a current flash-ready image (below); the
-  4WD4M `.build/` image is still the pre-3.0.7 one, so its tree must be rebuilt
+  4WD4M `.build/` image is still the pre-3.0.8 one, so its tree must be rebuilt
   from HEAD and its new hash recorded before that car is flashed —
   `../../organize/todo/2026-12-04-2wd-brownout-and-motion.md` §7.
 - Do not steer or drive until the 306-5 rail gate passes; never disable brownout

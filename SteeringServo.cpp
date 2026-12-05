@@ -76,6 +76,9 @@ void SteeringServo::writeAngle(int angle) {
   if (angle < SERVO_ANGLE_MIN) angle = SERVO_ANGLE_MIN;
   if (angle > SERVO_ANGLE_MAX) angle = SERVO_ANGLE_MAX;
   if (abs(angle - 90) <= SERVO_CENTER_SNAP_DEG) angle = 90;
+  // 3.0.8: a centre command (failsafe, mode entry, trim reset) is a new target
+  // and must never be walked in behind a pending slew — it is the safe pose.
+  target_ = angle;
   if (attached_ && angle == angle_) return;  // already there — do not touch the LEDC
   angle_ = angle;
   if (!attached_) return;
@@ -95,10 +98,50 @@ void SteeringServo::writeAngle(int angle) {
 void SteeringServo::driveAngle(int angle) {
   if (angle < SERVO_ANGLE_MIN) angle = SERVO_ANGLE_MIN;
   if (angle > SERVO_ANGLE_MAX) angle = SERVO_ANGLE_MAX;
-  if (attached_ && angle == angle_) return;  // redundant-write guard kept
-  angle_ = angle;
-  if (!attached_) return;
-  pulse(angle);
+  target_ = angle;
+  if (!attached_) {           // boot window: cache the angle, drive nothing
+    angle_ = angle;
+    return;
+  }
+  if (motorDutyPercent_ < SERVO_SLEW_TRIGGER_DUTY_PERCENT) {
+    if (angle == angle_) return;  // redundant-write guard kept
+    angle_ = angle;
+    lastSlewMs_ = millis();
+    pulse(angle_);
+    return;
+  }
+  // 3.0.8 power budget: the bridge is working hard, so the horn moves in
+  // stepped increments instead of loading the rail with an instant full-lock
+  // swing. service() finishes the move on later passes.
+  service();
+}
+
+void SteeringServo::setMotorDuty(uint8_t dutyPercent) {
+  motorDutyPercent_ = dutyPercent > 100 ? 100 : dutyPercent;
+}
+
+void SteeringServo::service() {
+  if (!attached_ || angle_ == target_) return;
+
+  const uint32_t now = millis();
+  if (motorDutyPercent_ < SERVO_SLEW_TRIGGER_DUTY_PERCENT) {
+    // Light load: no reason to make the driver wait — apply the target now.
+    angle_ = target_;
+    lastSlewMs_ = now;
+    pulse(angle_);
+    return;
+  }
+
+  if ((uint32_t)(now - lastSlewMs_) < SERVO_SLEW_STEP_MS) return;
+  lastSlewMs_ = now;
+
+  const int delta = target_ - angle_;
+  if (abs(delta) <= SERVO_SLEW_STEP_DEG) {
+    angle_ = target_;                      // last step lands exactly on target
+  } else {
+    angle_ += (delta > 0) ? SERVO_SLEW_STEP_DEG : -SERVO_SLEW_STEP_DEG;
+  }
+  pulse(angle_);
 }
 
 void SteeringServo::pulse(int angle) {

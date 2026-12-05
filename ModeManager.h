@@ -89,6 +89,16 @@ public:
   // R-20: real steering servo command path (2WD1M drive/trim/failsafe).
   void commandSteering(int angle) { steeringServo_.driveAngle(angle); }
   int steeringAngle() const { return steeringServo_.angle(); }
+  // 3.0.8: how hard the bridge is about to work (0..255 magnitude as the
+  // sender uses it), so the servo can rate-limit itself above the trigger.
+  // Called from TwoWD1M::applyDrive() BEFORE the angle is commanded.
+  void setMotorDemandPercent(int speedMag) {
+    int pct = (speedMag <= 0) ? 0 : (speedMag * 100) / 255;
+    if (pct > 100) pct = 100;
+    steeringServo_.setMotorDuty(static_cast<uint8_t>(pct));
+  }
+  // 3.0.8: finish any rate-limited steering move; serviced from run().
+  void serviceSteering() { steeringServo_.service(); }
   int16_t getDriveTrim() const { return driveTrim_; }
   void setDriveTrim(int16_t t);
   static constexpr int TRIM_RANGE = 45;

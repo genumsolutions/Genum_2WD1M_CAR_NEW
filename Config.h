@@ -90,7 +90,7 @@
 
 // text, dead NVS key constants, a duplicated include); no behaviour change.
 
-#define FW_VERSION "3.0.7"  // see TRACKS/CHANGELOG.md
+#define FW_VERSION "3.0.8"  // see TRACKS/CHANGELOG.md
 
 #define FW_VENDOR  "GENUM SOLUTIONS PVT. LTD."
 
@@ -675,6 +675,20 @@ constexpr int SERVO_ANGLE_MAX = 180;
 constexpr int SERVO_PULSE_MIN_US = 500;
 
 constexpr int SERVO_PULSE_MAX_US = 2500;
+
+// 3.0.8 power budget: the reported fault is a BROWNOUT the first time steering
+// and throttle overlap — servo stall/holding current peaking on the same rail as
+// the motor's 250 ms ramp. The servo is now rate-limited while the H-bridge is
+// working hard: at or above this motor demand the horn walks to its target in
+// SERVO_SLEW_STEP_DEG steps no faster than one step per SERVO_SLEW_STEP_MS.
+// Below the trigger the servo answers immediately, so parking-speed steering
+// keeps its normal feel. Rate = 2 deg / 10 ms = 200 deg/s, half of a hobby
+// servo's free-air speed: the load is spread, not the response removed.
+constexpr uint32_t SERVO_SLEW_TRIGGER_DUTY_PERCENT = 60u;
+
+constexpr int SERVO_SLEW_STEP_DEG = 2;
+
+constexpr uint32_t SERVO_SLEW_STEP_MS = 10u;
 
 constexpr int STEER_LIMIT_MIN = 10;
 // S-11 (owner bench report 2026-11-23): the ceiling is 60 deg. The
