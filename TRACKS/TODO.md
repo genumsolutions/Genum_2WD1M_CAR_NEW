@@ -1,6 +1,6 @@
 # TODO — Genum_2WD1M_CAR_NEW
 
-## 2026-12-05 deferred servo/radio boot sequencing — SOURCE ONLY (bench pending)
+## 2026-12-05 deferred servo/radio boot sequencing — DEVICE (3.0.7 flashed, rows pending)
 
 Implements the boot power-margin option from the 2026-12-04 diagnosis. Firmware
 marker 3.0.7.
@@ -13,8 +13,11 @@ marker 3.0.7.
   guard swallowed it (`angle_` already 90), so the servo was limp at boot and its
   first load landed on the first steer command.
 - Local build passed (core 4.0.0 / Huge APP: 1,835,546 B flash / 79,428 B RAM,
-  zero warnings); contract and syntax gates pass. Not flashed or bench-verified —
-  run the 306-5 rail gate before driving. Device acceptance for 3.0.6 is still pending.
+  zero warnings); contract and syntax gates pass.
+- **Flashed 2026-12-05 (owner report).** The owner uploaded the current tree and the
+  OLED shows `3.0.7`. That confirms the version only — no `/status` capture, reset
+  reason or crash count came with it. Still owed: 307-2 (`/status` agrees), 307-3
+  (boot sequencing holds), and 306-5 (rail measurement) before any motion row.
 - **Flash-ready image (2026-12-05).** CI now publishes the compiled image: run
   `47490411594` at `52340c2` uploaded
   `2WD1M-firmware-52340c2aad…` (90-day retention) on arduino-cli 1.6.0 / core
@@ -23,7 +26,9 @@ marker 3.0.7.
   `d29f2ec47a1a2fd349ea185741bc32520d5ebfe878887199af05a11d844cc41d`, merged
   `b662fc22…dedcafbcff`. Staged in `.build/`; the 3.0.6 image moved to
   `.build-backup/`. Upload the app image at `0x10000` (NVS untouched) and check
-  `/status` + OLED read 3.0.7 before trusting anything else.
+  `/status` + OLED read 3.0.7 before trusting anything else. The 2026-12-05 upload
+  was a workstation build, so the flashed file has no recorded hash — flashing this
+  artifact is what makes the next session hash-checked.
 
 ## 2026-12-04 brownout + motor/steering — DEVICE (source diagnosis done; bench blocked)
 

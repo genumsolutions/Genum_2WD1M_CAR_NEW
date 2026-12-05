@@ -3,6 +3,26 @@
 > Owner-at-the-bench sheets. Test order per standing rule: physical remote first — EXCEPT this
 > car, until O-3 (remote pairing update for `2WD1M Car`) lands → app-first for round 1.
 
+## 2026-12-05 round — 3.0.7 flashed (version only; rail gate still owed)
+
+> Owner uploaded the 3.0.7 tree on 2026-12-05 and reports the OLED showing 3.0.7.
+> That confirms the image version and nothing else: no `/status` capture, reset
+> reason or crash count was recorded. The uploaded file was built on the
+> workstation rather than from the published CI artifact, so the flashed image has
+> no recorded hash; the CI-built 3.0.7 image is
+> `d29f2ec47a1a2fd349ea185741bc32520d5ebfe878887199af05a11d844cc41d` (app). The
+> earlier `BROWNOUT` with crash count 4 is still unexplained — run 306-5, the rail
+> measurement with the wheels raised, before any motion row.
+
+- [x] **307-1 — flashed version (owner report, 2026-12-05).** OLED reads `3.0.7`.
+      No serial/`/status` confirmation was captured alongside it.
+- [ ] **307-2 — `/status` agrees with the OLED.** Connect by one method, read
+      `"fw"`, and record link owner, link capacity, reset reason, crash count.
+- [ ] **307-3 — boot sequencing holds on the car.** Cold boot: the servo stays
+      limp through radio bring-up, centres once afterwards, and neither the servo
+      nor the AP+STA bring-up resets the board. Scope the 3.3 V/5 V rails (306-5)
+      across that window; do not steer or drive before it passes.
+
 ## 2026-12-02 round — 3.0.6 reconnect admission (COM5 flash verified; device tests pending)
 
 > The 3.0.6 image was uploaded to the known ESP32-D0WDQ6 on COM5 at 115200 baud.
