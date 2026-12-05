@@ -15,6 +15,15 @@ marker 3.0.7.
 - Local build passed (core 4.0.0 / Huge APP: 1,835,546 B flash / 79,428 B RAM,
   zero warnings); contract and syntax gates pass. Not flashed or bench-verified —
   run the 306-5 rail gate before driving. Device acceptance for 3.0.6 is still pending.
+- **Flash-ready image (2026-12-05).** CI now publishes the compiled image: run
+  `47490411594` at `52340c2` uploaded
+  `2WD1M-firmware-52340c2aad…` (90-day retention) on arduino-cli 1.6.0 / core
+  4.0.0 / Huge APP. Application 1,902,896 B (1,902,742 B of a 3,145,728 B slot,
+  60%), RAM 81,456 B (24%). App SHA-256
+  `d29f2ec47a1a2fd349ea185741bc32520d5ebfe878887199af05a11d844cc41d`, merged
+  `b662fc22…dedcafbcff`. Staged in `.build/`; the 3.0.6 image moved to
+  `.build-backup/`. Upload the app image at `0x10000` (NVS untouched) and check
+  `/status` + OLED read 3.0.7 before trusting anything else.
 
 ## 2026-12-04 brownout + motor/steering — DEVICE (source diagnosis done; bench blocked)
 
@@ -33,10 +42,12 @@ gates pass on the current tree (`0` failures).
 - The flight brownout detector is already at the most tolerant level (`SEL_0`, ~2.43 V)
   and there is no battery-divider low-voltage stop (`VOLTAGE_MONITOR_PIN` unwired), so
   the firmware cannot see a sagging pack.
-- Working tree note (updated 2026-12-05): both trees are clean. The `L298NControl.cpp`
-  ramp-retarget change is committed (2WD1M `9ef259f`, 4WD4M `6f3dd0d`). What is stale is
-  the `.build/` image: it was built on 2026-12-02, before 3.0.7, so rebuild from HEAD and
-  record the new hashes before flashing — `../../organize/todo/2026-12-04-2wd-brownout-and-motion.md` §7.
+- Working tree note (updated 2026-12-05): both trees are clean, and the
+  `L298NControl.cpp` ramp-retarget change is committed (2WD1M `9ef259f`,
+  4WD4M `6f3dd0d`). This tree now has a current flash-ready image (below); the
+  4WD4M `.build/` image is still the pre-3.0.7 one, so its tree must be rebuilt
+  from HEAD and its new hash recorded before that car is flashed —
+  `../../organize/todo/2026-12-04-2wd-brownout-and-motion.md` §7.
 - Do not steer or drive until the 306-5 rail gate passes; never disable brownout
   detection.
 

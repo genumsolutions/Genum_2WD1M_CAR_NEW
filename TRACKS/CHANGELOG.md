@@ -38,6 +38,19 @@ one-line dump was not. `Config.h:10` remains the source of truth for the value.
 - Firmware marker is 3.0.7. Local `arduino-cli` build passed on core 4.0.0 / Huge APP:
   **1,835,546 B (58%) flash / 79,428 B (24%) RAM**, zero warnings. Not flashed
   or bench-verified.
+- **Flash-ready image (2026-12-05).** Armed from CI on the pinned toolchain
+  (arduino-cli 1.6.0, core 4.0.0, Huge APP) at commit `52340c2`, run
+  `47490411594`; the artifact is kept 90 days under
+  `2WD1M-firmware-52340c2…`. It compiles to **1,902,742 B (60% of the 3,145,728 B
+  huge_app slot) / 81,456 B (24%) RAM** — the larger figure than the local build
+  above is the pinned 4.0.0 core, not a source change; the size is identical on
+  the preceding commit `31ec387`.
+  Application SHA-256 `d29f2ec47a1a2fd349ea185741bc32520d5ebfe878887199af05a11d844cc41d`
+  (1,902,896 B), merged image
+  `b662fc22e5e6150c6b71add80d28b9d4584f9040e936e3ac52ff94dedcafbcff`,
+  bootloader `70b01ba1…92fade4`, partitions `aaae2888…a723edd`. The staged copy
+  is in `.build/`; the superseded 3.0.6 image was moved to `.build-backup/`.
+- Still not flashed or bench-verified. Run the 306-5 rail gate first.
 
 ## 3.0.6 — reconnect admission and brownout investigation
 
