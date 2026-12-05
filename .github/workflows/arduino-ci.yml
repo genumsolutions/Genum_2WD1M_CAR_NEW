@@ -179,14 +179,15 @@ jobs:
           done
 
       - name: Compile sketch
-        # --export-binaries copies the .bin/.elf out of the CLI's temp build dir
-        # into the sketch folder, so the job can publish the exact image this
-        # run compiled.
+        # --build-path puts the artifacts somewhere this job can name. The
+        # earlier --export-binaries flag wrote nothing the upload step could
+        # find (arduino-cli 1.6.0 leaves the image in its own build dir), so the
+        # path is explicit here instead of inferred.
         run: |
           arduino-cli compile \
             --fqbn esp32:esp32:esp32:PartitionScheme=huge_app \
             --libraries libraries \
-            --export-binaries \
+            --build-path build-out \
             Genum_2WD1M_CAR_NEW.ino
 
       - name: Record the image identity
@@ -198,7 +199,7 @@ jobs:
           echo "### Firmware image" >> "$GITHUB_STEP_SUMMARY"
           echo '' >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
-          sha256sum Genum_2WD1M_CAR_NEW.ino.bin | tee -a "$GITHUB_STEP_SUMMARY"
+          sha256sum build-out/Genum_2WD1M_CAR_NEW.ino.bin | tee -a "$GITHUB_STEP_SUMMARY"
           grep -m1 'FW_VERSION' Config.h | tee -a "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
 
@@ -207,8 +208,9 @@ jobs:
         with:
           name: 2WD1M-firmware-${{ github.sha }}
           path: |
-            Genum_2WD1M_CAR_NEW.ino.bin
-            Genum_2WD1M_CAR_NEW.ino.bootloader.bin
-            Genum_2WD1M_CAR_NEW.ino.partitions.bin
+            build-out/Genum_2WD1M_CAR_NEW.ino.bin
+            build-out/Genum_2WD1M_CAR_NEW.ino.merged.bin
+            build-out/Genum_2WD1M_CAR_NEW.ino.bootloader.bin
+            build-out/Genum_2WD1M_CAR_NEW.ino.partitions.bin
           if-no-files-found: error
           retention-days: 90
