@@ -179,8 +179,36 @@ jobs:
           done
 
       - name: Compile sketch
+        # --export-binaries copies the .bin/.elf out of the CLI's temp build dir
+        # into the sketch folder, so the job can publish the exact image this
+        # run compiled.
         run: |
           arduino-cli compile \
             --fqbn esp32:esp32:esp32:PartitionScheme=huge_app \
             --libraries libraries \
+            --export-binaries \
             Genum_2WD1M_CAR_NEW.ino
+
+      - name: Record the image identity
+        # 2026-12-05: the local .build/ folder still holds a pre-3.0.7 image, so
+        # the bench had no flashable binary that matched a commit. Publishing
+        # the image together with its hash and the compiled FW_VERSION makes
+        # "what is on the car" checkable without trusting a filename.
+        run: |
+          echo "### Firmware image" >> "$GITHUB_STEP_SUMMARY"
+          echo '' >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          sha256sum Genum_2WD1M_CAR_NEW.ino.bin | tee -a "$GITHUB_STEP_SUMMARY"
+          grep -m1 'FW_VERSION' Config.h | tee -a "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the flashable image
+        uses: actions/upload-artifact@v4
+        with:
+          name: 2WD1M-firmware-${{ github.sha }}
+          path: |
+            Genum_2WD1M_CAR_NEW.ino.bin
+            Genum_2WD1M_CAR_NEW.ino.bootloader.bin
+            Genum_2WD1M_CAR_NEW.ino.partitions.bin
+          if-no-files-found: error
+          retention-days: 90
